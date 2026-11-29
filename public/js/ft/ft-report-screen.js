@@ -9,7 +9,7 @@
 // - 入力する項目・初期値・候補は、項目設定(ft-item-settings.js。設定の読み書きは ft-report-items.js)に従う。
 //   入力しない項目は入力の画面に出さず、報告書では空欄にする。
 //   タイトルは項目設定の固定値で、入力の画面には出さない。
-//   必須入力の項目(案件番号・対象案件)が空のままでは出力しない(知らせて、その欄に移る)。
+//   必須の欄(案件番号・対象案件。項目設定で入力するとき)が空のままでは出力しない(知らせて、その欄に移る)。
 // - 出力したあとも入力の画面は開いたまま(直してもう一度出力できる)。
 // - 写真は変えない・消さない。
 // - 「天気・気温を調べる」で、最初の写真の撮影時刻の箕面大滝付近の天気・気温を Open-Meteo から取って入れる(ft-weather.js)。
@@ -350,11 +350,12 @@ function isEnabled(key) {
   return state.settings[key]?.enabled !== false;
 }
 
-// 必須入力の項目(案件番号・対象案件)が全部入っているか。
+// 必須の欄(案件番号・対象案件。項目設定で「入力しない」にした項目は除く)が全部入っているか。
 // 空の欄があれば、欄に印を付けて知らせ、最初の空の欄に移って false
 function checkRequired() {
   const { el } = state;
-  const missing = REPORT_ITEMS.filter((item) => item.required && el[item.key] && !el[item.key].value.trim());
+  const missing = REPORT_ITEMS.filter((item) =>
+    item.required && isEnabled(item.key) && el[item.key] && !el[item.key].value.trim());
   for (const item of REPORT_ITEMS) {
     if (!item.required || !el[item.key]) continue;
     el[item.key].closest('.ft-field').classList.toggle('is-invalid', missing.includes(item));

@@ -3,13 +3,16 @@
 //
 // ページの中身(2026-11-29 に、表の下へ流し込む形から、左右 2 段の形に変えた。利用者の指示):
 //   1 ページ目の上部 … 左に案件番号の枠(緑。以前の版の番号の枠)、その右の中央にタイトル。下に太い線
-//   左の段(幅 1/3)   … 表。対象案件・日時・天気・気温・記入者・場所・通報先・通報手段・通報日時・参加者・
-//                      写真(見出しの一覧)・活動内容・連絡の要否・連絡事項 を 1 行ずつ縦に並べる
-//   右の段(残り)     … 写真(① から順に 1 行に 2 枚。各写真の上に番号) → 地図(写真の撮影地点に番号)
+//   左の段(幅の半分) … 表。対象案件・日時・天気・気温・記入者・場所・通報先・通報手段・通報日時・参加者・
+//                      写真(見出しの一覧)・活動内容・連絡の要否・連絡事項 を 1 行ずつ縦に並べる。
+//                      連絡事項の枠は、ページの下の余白の線まで伸ばす(中は空白)
+//   右の段(幅の半分) … 写真(① から順に。横長は 1 行に 2 枚、縦長は 1 行に 3 枚。各写真の上に番号)
+//                      → 地図(写真の撮影地点に番号)
 //   収まらない分は次のページへ送る。左右の段はそれぞれ別に送る(長い文は行の途中で、写真は行ごとに。地図は分けない)
 //   2 ページ目以降   … 上部に「案件番号　タイトル（続き）　対象案件」
 //   どのページも     … 下に「1 / 3」の形のページ番号
 // 手書き用の点線の罫線は引かない(2026-11-29 利用者の指示)。
+// 段の幅(1/3 → 半分)・写真の並べ方(縦長は 3 枚)・連絡事項の枠を伸ばすことは、同じ日に利用者の指示で変えた。
 import { FT_REPORT_TITLE } from './ft-report-data.js';
 import { renderReportMap, computeMapView } from './ft-report-map.js';
 import { buildImagePdf } from './ft-pdf.js';
@@ -57,14 +60,14 @@ const FIRST_BODY_TOP = MARGIN_TOP + CASE_BOX_H + 8 + HEADER_BAR_H + 22;
 const CONT_HEADER_H = 64;
 const CONT_BODY_TOP = MARGIN_TOP + CONT_HEADER_H + 16;
 
-// ===== 左右の段 =====
+// ===== 左右の段(半分ずつ) =====
 const COL_GAP = 24;
-const LEFT_W = Math.round(CONTENT_W / 3);
+const LEFT_W = Math.round((CONTENT_W - COL_GAP) / 2);
 const RIGHT_X = LEFT + LEFT_W + COL_GAP;
 const RIGHT_W = RIGHT - RIGHT_X;
 
-// 左の段(表。左に欄の名前、右に値)
-const LABEL_W = Math.round(LEFT_W * 0.3);
+// 左の段(表。左に欄の名前、右に値)。欄の名前の幅は、様式の欄の名前の列(A)と同じ
+const LABEL_W = CASE_BOX_MIN_W;
 const VALUE_X = LEFT + LABEL_W;
 const VALUE_W = LEFT_W - LABEL_W;
 const CELL_PAD_X = 12;
@@ -79,13 +82,21 @@ const OPTION_GAP = 12;     // 「通報先」と「要」「不要」の間
 
 // 右の段(写真 → 地図)
 const ITEM_GAP = 20;
-const PHOTO_COLS = 2;
 const PHOTO_GAP = 20;
-const PHOTO_CELL_W = Math.floor((RIGHT_W - PHOTO_GAP * (PHOTO_COLS - 1)) / PHOTO_COLS);
-const PHOTO_H = Math.round(PHOTO_CELL_W * 3 / 4);
+// 写真の枠。横長(と正方形)は 1 行に 2 枚(枠の縦横比 4:3)、縦長は 1 行に 3 枚(枠の縦横比 3:4)。
+// 1 行の幅を 6 とし、横長は 3、縦長は 2 を使う。① から順に、入るだけ同じ行に並べる
+// (横長と縦長が続くときは 1 行に混ざる。例: 横長 1 枚 + 縦長 1 枚)
+const ROW_UNITS = 6;
+const LANDSCAPE_SLOT = (() => {
+  const w = Math.floor((RIGHT_W - PHOTO_GAP) / 2);
+  return { units: 3, w, h: Math.round(w * 3 / 4) };
+})();
+const PORTRAIT_SLOT = (() => {
+  const w = Math.floor((RIGHT_W - PHOTO_GAP * 2) / 3);
+  return { units: 2, w, h: Math.round(w * 4 / 3) };
+})();
 const PHOTO_LABEL_H = LINE_H;   // 写真の上の番号(①)
 const PHOTO_LABEL_GAP = 6;
-const PHOTO_ROW_H = PHOTO_LABEL_H + PHOTO_LABEL_GAP + PHOTO_H;
 const MAP_W = RIGHT_W;
 const MAP_H = Math.round(RIGHT_W * 2 / 3);   // 地図の縦横比 3:2
 const MAP_SCALE = 2;                          // 地図のタイル 1px を 2px で描く(地図の文字を読める大きさにする)
@@ -188,10 +199,45 @@ function measureLeftRows(ctx, r) {
   });
 }
 
+// ===== 右の段の写真の行 =====
+// 写真を ① から順に、行の幅(ROW_UNITS)に入るだけ並べる。横長は 1 行に 2 枚、縦長は 1 行に 3 枚の大きさ。
+//   portraits: 写真ごとに縦長かどうか(report.photos と同じ順)
+// 返す値: [{ cells: [{ photo, x, w, h }], h(番号を含む行の高さ) }]
+function photoRows(photos, portraits) {
+  const rows = [];
+  let row = null;
+  photos.forEach((photo, i) => {
+    const slot = portraits[i] ? PORTRAIT_SLOT : LANDSCAPE_SLOT;
+    if (!row || row.units + slot.units > ROW_UNITS) {
+      row = { cells: [], units: 0, x: RIGHT_X, boxH: 0 };
+      rows.push(row);
+    }
+    row.cells.push({ photo, x: row.x, w: slot.w, h: slot.h });
+    row.x += slot.w + PHOTO_GAP;
+    row.units += slot.units;
+    row.boxH = Math.max(row.boxH, slot.h);
+  });
+  return rows.map((r) => ({ cells: r.cells, h: PHOTO_LABEL_H + PHOTO_LABEL_GAP + r.boxH }));
+}
+
+// 写真が縦長かどうか(画像を読んで、縦横の大きさだけを見る。読めなければ横長とみなす)。
+// 正方形は横長とみなす(1 行に 2 枚の枠の方が大きく描けるため)
+async function isPortraitPhoto(blob) {
+  let bitmap = null;
+  try {
+    bitmap = await createImageBitmap(blob);
+    return bitmap.height > bitmap.width;
+  } catch {
+    return false;
+  } finally {
+    bitmap?.close?.();
+  }
+}
+
 // ===== ページの組み立て =====
 // どの中身をどのページのどの位置に置くかを決める(描く前に、全部のページ数を知るため)。
 // 左の段と右の段は、それぞれ別に次のページへ送る
-function planPages(ctx, report) {
+function planPages(ctx, report, portraits) {
   const pages = [];
   const pageAt = (i) => {
     while (pages.length <= i) {
@@ -234,8 +280,11 @@ function planPages(ctx, report) {
       nextLeft();
     }
   }
+  // 最後の行(連絡事項)の枠は、ページの下の余白の線まで伸ばす(中は空白のまま)
+  const lastLeft = pageAt(li).left[pageAt(li).left.length - 1];
+  if (lastLeft) lastLeft.h = CONTENT_BOTTOM - lastLeft.y;
 
-  // ----- 右の段(写真を 2 枚ずつの行で → 地図) -----
+  // ----- 右の段(写真の行 → 地図) -----
   let ri = 0;
   let ry = pageAt(0).top;
   const placeRight = (item, h) => {
@@ -246,8 +295,8 @@ function planPages(ctx, report) {
     pageAt(ri).right.push({ ...item, y: ry });
     ry += h + ITEM_GAP;
   };
-  for (let i = 0; i < report.photos.length; i += PHOTO_COLS) {
-    placeRight({ type: 'photos', row: report.photos.slice(i, i + PHOTO_COLS) }, PHOTO_ROW_H);
+  for (const row of photoRows(report.photos, portraits)) {
+    placeRight({ type: 'photos', cells: row.cells }, row.h);
   }
   placeRight({ type: 'map' }, MAP_H);
   return pages;
@@ -389,14 +438,13 @@ async function drawPage(page, index, total, report, mapCanvas) {
   // 右の段(写真 → 地図)
   for (const item of page.right) {
     if (item.type === 'photos') {
-      for (let col = 0; col < item.row.length; col++) {
-        const photo = item.row[col];
-        const x = RIGHT_X + col * (PHOTO_CELL_W + PHOTO_GAP);
+      // 枠は行の上端にそろえる(横長と縦長が同じ行に混ざると、枠の高さが違うため)。写真は枠の中に収める
+      for (const cell of item.cells) {
         ctx.font = font(FONT_PX, true);
         ctx.fillStyle = COLOR_TEXT;
         ctx.textAlign = 'left';
-        ctx.fillText(photo.label, x, item.y + PHOTO_LABEL_H / 2);
-        await drawPhoto(ctx, photo.blob, x, item.y + PHOTO_LABEL_H + PHOTO_LABEL_GAP, PHOTO_CELL_W, PHOTO_H);
+        ctx.fillText(cell.photo.label, cell.x, item.y + PHOTO_LABEL_H / 2);
+        await drawPhoto(ctx, cell.photo.blob, cell.x, item.y + PHOTO_LABEL_H + PHOTO_LABEL_GAP, cell.w, cell.h);
       }
     } else if (item.type === 'map') {
       ctx.drawImage(mapCanvas, RIGHT_X, item.y, MAP_W, MAP_H);
@@ -432,8 +480,11 @@ export async function buildReportPdf(report, features) {
   const map = await renderReportMap({
     photos: report.photos, features, width: MAP_W, height: MAP_H, scale: MAP_SCALE
   });
+  // 写真が縦長かどうか(1 枚ずつ読む。スマホは画像に使えるメモリが少ないため、まとめて読まない)
+  const portraits = [];
+  for (const photo of report.photos) portraits.push(await isPortraitPhoto(photo.blob));
   const measureCtx = document.createElement('canvas').getContext('2d');
-  const pages = planPages(measureCtx, report);
+  const pages = planPages(measureCtx, report, portraits);
   const images = [];
   for (let i = 0; i < pages.length; i++) {
     const canvas = await drawPage(pages[i], i, pages.length, report, map.canvas);

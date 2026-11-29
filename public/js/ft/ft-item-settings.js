@@ -1,7 +1,7 @@
 // 項目設定の画面(仕様 docs/ft-funcspec-items.md)。起動時画面の「項目設定」から開く。
 // 発見報告・処理報告の記入項目ごとに、入力する・しない、初期値、候補を決める。
 // タイトルは固定値で、値だけを決める(入力の画面には出さない)。
-// 案件番号・対象案件は必須入力で、決めることは無い(説明だけを出す)。
+// 案件番号・対象案件は、入力する・しないだけを決める(初期値・候補は無い。入力の画面では必須の欄)。
 // - 報告の種類(発見報告・処理報告)はタブで切り替える。切り替えても、保存するまでの変更は両方とも残る。
 // - 「保存」で両方の報告の設定を保存して閉じる。「キャンセル」「×」は保存せずに閉じる。
 // - 画面(モーダル)はここで作る(index.html は書き換えない)。開くたびに作り、閉じたら取り除く。
@@ -123,7 +123,7 @@ function renderItems() {
       body += `<div class="ft-field"><label for="${id}-candidates">候補（1 行に 1 つ）</label>`
         + `<textarea id="${id}-candidates" data-role="candidates" rows="3">${escapeHtml(s.candidates.join('\n'))}</textarea></div>`;
     }
-    // 「入力する・しない」を選べない項目は、チェックの代わりに「固定値」(タイトル)・「必須入力」(案件番号・対象案件)と出す
+    // 「入力する・しない」を選べない項目(タイトル。固定値)は、チェックの代わりに「固定値」と出す
     const head = hasToggle(item)
       ? `<label class="ft-item-head">
           <input type="checkbox" data-role="enabled"${s.enabled ? ' checked' : ''} />
@@ -132,7 +132,7 @@ function renderItems() {
         </label>`
       : `<div class="ft-item-head">
           <span class="ft-item-name">${escapeHtml(item.label)}</span>
-          <span class="ft-item-state">${item.kind === 'fixed' ? '固定値' : '必須入力'}</span>
+          <span class="ft-item-state">固定値</span>
         </div>`;
     card.innerHTML = `${head}<div class="ft-item-body">${body}</div>`;
     el.items.append(card);
@@ -145,7 +145,7 @@ function collectCurrent() {
   for (const card of state.el.items.querySelectorAll('.ft-item')) {
     const s = settings[card.dataset.key];
     const box = card.querySelector('[data-role="enabled"]');
-    if (box) s.enabled = box.checked;   // 選べない項目(タイトル・案件番号・対象案件)は常に報告書に出す
+    if (box) s.enabled = box.checked;   // 選べない項目(タイトル)は常に報告書に出す
     const def = card.querySelector('[data-role="default"]');
     if (def) s.default = def.value;
     const cand = card.querySelector('[data-role="candidates"]');
