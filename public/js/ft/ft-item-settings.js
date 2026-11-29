@@ -1,7 +1,7 @@
 // 項目設定の画面(仕様 docs/ft-funcspec-items.md)。起動時画面の「項目設定」から開く。
 // 発見報告・処理報告の記入項目ごとに、入力する・しない、初期値、候補を決める。
-// タイトル・サブタイトルは固定値で、値だけを決める(入力の画面には出さない)。
-// 案件番号・対象案件は、入力する・しないだけを決める(初期値・候補は無い。入力の画面では必須の欄)。
+// タイトルは固定値で、1 行目と 2 行目の値だけを決める(入力の画面には出さない)。
+// 案件番号・対象案件は、入力する・しないだけを決める(初期値・候補は無い)。
 // - 報告の種類(発見報告・処理報告)はタブで切り替える。切り替えても、保存するまでの変更は両方とも残る。
 // - 「保存」で両方の報告の設定を保存して閉じる。「キャンセル」「×」は保存せずに閉じる。
 // - 画面(モーダル)はここで作る(index.html は書き換えない)。開くたびに作り、閉じたら取り除く。
@@ -13,6 +13,7 @@ import {
   REPORT_TYPES, REPORT_ITEMS, hasDefault, hasCandidates, hasToggle,
   loadItemSettings, saveItemSettings, defaultItemSettings
 } from './ft-report-items.js';
+import { splitTitleLines } from './ft-report-data.js';
 
 // 開いている間の状態(閉じたら null)
 let state = null;
@@ -104,7 +105,12 @@ function renderItems() {
     if (item.note) {
       body = `<p class="ft-item-note">${escapeHtml(item.note)}</p>`;
     }
-    if (hasDefault(item)) {
+    if (hasDefault(item) && item.lineLabels) {
+      // 行に分けて決める固定値(タイトルの 1 行目・2 行目)。値は行を改行でつないで持つ
+      const lines = splitTitleLines(s.default);
+      body += item.lineLabels.map((label, i) => `<div class="ft-field"><label for="${id}-line${i}">固定値（${label}）</label>`
+        + `<input type="text" id="${id}-line${i}" data-role="default-line" autocomplete="off" value="${escapeHtml(lines[i])}" /></div>`).join('');
+    } else if (hasDefault(item)) {
       let input;
       if (item.kind === 'choice') {
         const opt = (v, label) => `<option value="${v}"${s.default === v ? ' selected' : ''}>${label}</option>`;
@@ -123,7 +129,7 @@ function renderItems() {
       body += `<div class="ft-field"><label for="${id}-candidates">候補（1 行に 1 つ）</label>`
         + `<textarea id="${id}-candidates" data-role="candidates" rows="3">${escapeHtml(s.candidates.join('\n'))}</textarea></div>`;
     }
-    // 「入力する・しない」を選べない項目(タイトル・サブタイトル。固定値)は、チェックの代わりに「固定値」と出す
+    // 「入力する・しない」を選べない項目(タイトル。固定値)は、チェックの代わりに「固定値」と出す
     const head = hasToggle(item)
       ? `<label class="ft-item-head">
           <input type="checkbox" data-role="enabled"${s.enabled ? ' checked' : ''} />
@@ -145,9 +151,11 @@ function collectCurrent() {
   for (const card of state.el.items.querySelectorAll('.ft-item')) {
     const s = settings[card.dataset.key];
     const box = card.querySelector('[data-role="enabled"]');
-    if (box) s.enabled = box.checked;   // 選べない項目(タイトル・サブタイトル)は常に報告書に出す
+    if (box) s.enabled = box.checked;   // 選べない項目(タイトル)は常に報告書に出す
     const def = card.querySelector('[data-role="default"]');
     if (def) s.default = def.value;
+    const lines = card.querySelectorAll('[data-role="default-line"]');
+    if (lines.length > 0) s.default = [...lines].map((input) => input.value).join('\n');
     const cand = card.querySelector('[data-role="candidates"]');
     if (cand) s.candidates = cand.value.split(/\r?\n/).map((c) => c.trim()).filter(Boolean);
   }

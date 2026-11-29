@@ -7,9 +7,17 @@ import { pad2, formatLocalDate } from '../common/utils.js';
 
 // 選べる写真の上限(番号は ①〜⑳)
 export const FT_REPORT_MAX_PHOTOS = 20;
-// 報告書のタイトル(見出し)の初めの状態。項目設定の「タイトル」の固定値で、項目設定で変えられる(ft-report-items.js)
-export const FT_REPORT_TITLE = '山麓保全委員会　山林部会活動報告（ハイキング道倒木整備サポート）';
-// ファイル名で、タイトル・案件番号・対象案件をつなぐ文字
+// 報告書のタイトルの初めの値。1 行目と 2 行目に分けて持つ(2026-11-29 利用者の指示)。
+// 項目設定の「タイトル」の固定値で、項目設定で変えられる(ft-report-items.js。設定には 2 つを改行でつないで入れる)。
+// 報告書の見出しには 2 つを横に並べて出し、ファイル名には 1 行目だけを使う
+export const FT_REPORT_TITLE_LINES = ['山麓保全委員会　山林部会活動報告', '（ハイキング道倒木整備サポート）'];
+
+// 項目設定のタイトルの値(1 行目と 2 行目を改行でつないだもの)を [1 行目, 2 行目] にする
+export function splitTitleLines(value) {
+  const [line1 = '', line2 = ''] = String(value ?? '').split('\n');
+  return [line1, line2];
+}
+// ファイル名で、タイトルの 1 行目・案件番号・対象案件をつなぐ文字
 const FILE_NAME_SEPARATOR = '_';
 
 const WEEKDAYS = '日月火水木金土';
@@ -80,7 +88,7 @@ export function defaultCaption(photo) {
 
 // ===== 報告書の中身 =====
 // input: 入力の画面の値(どれも未入力でよい)
-//   title(報告書のタイトル。項目設定の固定値), subtitle(サブタイトル。項目設定の固定値),
+//   title(報告書のタイトル。項目設定の固定値で、1 行目と 2 行目を改行でつないだもの),
 //   caseId(案件番号), subject(対象案件),
 //   date, weather, temperature, writer, place, reportTo, reportMeans,
 //   reportDate(type="date" の値 2026-11-10), participants, body,
@@ -91,9 +99,10 @@ export function buildReport(input, photos) {
   const text = (v) => String(v ?? '').trim();
   const temperature = text(input.temperature);
   const reportDate = text(input.reportDate);
+  const [title1, title2] = splitTitleLines(input.title).map(text);
   return {
-    title: text(input.title),     // 空なら報告書のタイトルも空欄
-    subtitle: text(input.subtitle),   // 見出しのタイトルの下に出す。空なら出さない。ファイル名には使わない
+    title: `${title1}${title2}`,  // 見出しに出すタイトル(1 行目と 2 行目を横に並べる)。空なら見出しも空欄
+    title1,                       // タイトルの 1 行目(ファイル名に使う)
     caseId: text(input.caseId),   // 見出しの左(以前の版の番号の枠)に出す
     subject: text(input.subject),
 
@@ -134,10 +143,10 @@ export function sanitizeFileName(name) {
   return String(name ?? '').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim();
 }
 
-// 既定のファイル名(拡張子なし): タイトル・案件番号・対象案件を「_」でつなぐ(空のものは飛ばす。サブタイトルは使わない)。
-// 3 つとも空なら、通報日時(無ければ今日)の YYYYMMDD
+// 既定のファイル名(拡張子なし): タイトルの 1 行目・案件番号・対象案件を「_」でつなぐ(空のものは飛ばす。
+// タイトルの 2 行目は使わない。2026-11-29 利用者の指示)。3 つとも空なら、通報日時(無ければ今日)の YYYYMMDD
 export function defaultReportFileName(report) {
-  const name = [report.title, report.caseId, report.subject]
+  const name = [report.title1, report.caseId, report.subject]
     .map((v) => sanitizeFileName(v))
     .filter(Boolean)
     .join(FILE_NAME_SEPARATOR);

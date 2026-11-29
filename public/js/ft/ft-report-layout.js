@@ -2,8 +2,8 @@
 // A4 縦のページを 1 枚ずつ画像(canvas)に描き、JPEG にして PDF(ft-pdf.js)に並べる。文字はスマホの日本語の字体で描く。
 //
 // ページの中身(2026-11-29 に、表の下へ流し込む形から、左右 2 段の形に変えた。利用者の指示):
-//   1 ページ目の上部 … 左に案件番号の枠(緑。以前の版の番号の枠)、その右の中央にタイトル。
-//                      サブタイトルがあれば、タイトルの下に 2 行目として出す(見出しを高くする)。下に太い線
+//   1 ページ目の上部 … 左に案件番号の枠(緑。以前の版の番号の枠)、その右の中央にタイトル
+//                      (項目設定のタイトルの 1 行目と 2 行目を横に並べたもの)。下に太い線
 //   左の段(幅の半分) … 表。対象案件・日時・天気・気温・記入者・場所・通報先・通報手段・通報日時・参加者・
 //                      写真(見出しの一覧)・活動内容・連絡の要否・連絡事項 を 1 行ずつ縦に並べる。
 //                      連絡事項の枠は、ページの下の余白の線まで伸ばす(中は空白)
@@ -15,7 +15,7 @@
 // 手書き用の点線の罫線は引かない(2026-11-29 利用者の指示)。
 // 段の幅(1/3 → 半分)・写真の並べ方(縦長は 3 枚)・連絡事項の枠を伸ばすこと・ページの余白を狭くすること・
 // 写真の番号を写真の左上に重ねることは、同じ日に利用者の指示で変えた。
-import { FT_REPORT_TITLE } from './ft-report-data.js';
+import { FT_REPORT_TITLE_LINES } from './ft-report-data.js';
 import { renderReportMap, computeMapView } from './ft-report-map.js';
 import { buildImagePdf } from './ft-pdf.js';
 
@@ -42,7 +42,6 @@ const FONT_PX = Math.round(10.5 * PT);    // 本文・欄の値
 const LABEL_PX = Math.round(10 * PT);     // 欄の名前
 const SMALL_PX = Math.round(9 * PT);      // 連絡の要否の「通報先」「行政」・ページ番号
 const TITLE_PX = Math.round(13 * PT);     // 見出し(タイトル・案件番号)
-const SUBTITLE_PX = Math.round(11 * PT);  // 見出しのサブタイトル
 const LINE_H = Math.round(FONT_PX * 1.45);
 
 // 色(様式の元の Excel に合わせたもの)
@@ -57,20 +56,10 @@ const COLOR_CONTACT_BG = '#d8e4bc';    // 連絡の要否の「通報先」「�
 const CASE_BOX_MIN_W = Math.round(CONTENT_W * 11 / 109.1);
 const CASE_BOX_MAX_W = Math.round(CONTENT_W * 0.3);
 const CASE_BOX_H = Math.round(11 * MM);
-// サブタイトルがあるときの見出しの高さ(案件番号の枠もこの高さにする)。タイトル・サブタイトルの行の中心の位置(見出しの高さに対する割合)
-const CASE_BOX_H_WITH_SUB = Math.round(16 * MM);
-const TITLE_MID_WITH_SUB = 0.36;
-const SUBTITLE_MID = 0.76;
 const CASE_PAD_X = 20;
 const TITLE_GAP = 20;
 const HEADER_BAR_H = 6;
-// 1 ページ目の見出しの高さと、その下の中身の始まり(サブタイトルの有無で変わる)
-function headerHeight(report) {
-  return report.subtitle ? CASE_BOX_H_WITH_SUB : CASE_BOX_H;
-}
-function firstBodyTop(report) {
-  return MARGIN_TOP + headerHeight(report) + 8 + HEADER_BAR_H + 22;
-}
+const FIRST_BODY_TOP = MARGIN_TOP + CASE_BOX_H + 8 + HEADER_BAR_H + 22;
 // 2 ページ目以降の上部
 const CONT_HEADER_H = 64;
 const CONT_BODY_TOP = MARGIN_TOP + CONT_HEADER_H + 16;
@@ -259,7 +248,7 @@ function planPages(ctx, report, portraits) {
   const pageAt = (i) => {
     while (pages.length <= i) {
       const first = pages.length === 0;
-      pages.push({ first, top: first ? firstBodyTop(report) : CONT_BODY_TOP, left: [], right: [] });
+      pages.push({ first, top: first ? FIRST_BODY_TOP : CONT_BODY_TOP, left: [], right: [] });
     }
     return pages[i];
   };
@@ -322,34 +311,28 @@ function planPages(ctx, report, portraits) {
 // ===== 描画 =====
 // 1 ページ目の上部(案件番号の枠・タイトル・太い線)
 function drawFirstHeader(ctx, report) {
-  const h = headerHeight(report);
-  // 案件番号の枠(緑の地に白い字。空なら枠だけ)。高さは見出しと同じ
+  // 案件番号の枠(緑の地に白い字。空なら枠だけ)
   ctx.font = font(TITLE_PX, true);
   const boxW = Math.min(CASE_BOX_MAX_W,
     Math.max(CASE_BOX_MIN_W, Math.ceil(ctx.measureText(report.caseId).width) + CASE_PAD_X * 2));
   ctx.fillStyle = COLOR_CASE_BG;
-  ctx.fillRect(LEFT, MARGIN_TOP, boxW, h);
+  ctx.fillRect(LEFT, MARGIN_TOP, boxW, CASE_BOX_H);
   if (report.caseId) {
     fitFont(ctx, report.caseId, boxW - CASE_PAD_X * 2, TITLE_PX, { bold: true });
     ctx.fillStyle = '#fff';
     ctx.textAlign = 'center';
-    ctx.fillText(report.caseId, LEFT + boxW / 2, MARGIN_TOP + h / 2);
+    ctx.fillText(report.caseId, LEFT + boxW / 2, MARGIN_TOP + CASE_BOX_H / 2);
   }
-  // タイトル(項目設定の固定値)。案件番号の枠の右の残りの幅の中央。入らなければ字を小さくする。空なら書かない。
-  // サブタイトル(項目設定の固定値)があれば、タイトルの下に少し小さい字で出す
+  // タイトル(項目設定の固定値の 1 行目と 2 行目を横に並べたもの)。案件番号の枠の右の残りの幅の中央。
+  // 入らなければ字を小さくする。空なら書かない
   const titleLeft = LEFT + boxW + TITLE_GAP;
   const titleW = RIGHT - titleLeft;
-  const titleCenterX = titleLeft + titleW / 2;
   fitFont(ctx, report.title, titleW, TITLE_PX, { bold: true, minPx: 20 });
   ctx.fillStyle = COLOR_TEXT;
   ctx.textAlign = 'center';
-  ctx.fillText(report.title, titleCenterX, MARGIN_TOP + h * (report.subtitle ? TITLE_MID_WITH_SUB : 0.5));
-  if (report.subtitle) {
-    fitFont(ctx, report.subtitle, titleW, SUBTITLE_PX, { bold: true });
-    ctx.fillText(report.subtitle, titleCenterX, MARGIN_TOP + h * SUBTITLE_MID);
-  }
+  ctx.fillText(report.title, titleLeft + titleW / 2, MARGIN_TOP + CASE_BOX_H / 2);
   // 見出しの下の太い線
-  ctx.fillRect(LEFT, MARGIN_TOP + h + 8, CONTENT_W, HEADER_BAR_H);
+  ctx.fillRect(LEFT, MARGIN_TOP + CASE_BOX_H + 8, CONTENT_W, HEADER_BAR_H);
 }
 
 // 2 ページ目以降の上部: 「案件番号　タイトル（続き）　対象案件」(入らなければ字を小さくする)
@@ -540,8 +523,8 @@ export async function buildReportPdf(report, features) {
   }
   map.canvas.width = 0;
   map.canvas.height = 0;
-  // PDF の文書の情報のタイトル: タイトル・案件番号・対象案件(タイトルが空なら、初めのタイトル)
-  const title = [report.title || FT_REPORT_TITLE, report.caseId, report.subject].filter(Boolean).join(' ');
+  // PDF の文書の情報のタイトル: タイトル(1 行目と 2 行目を並べたもの)・案件番号・対象案件(タイトルが空なら、初めのタイトル)
+  const title = [report.title || FT_REPORT_TITLE_LINES.join(''), report.caseId, report.subject].filter(Boolean).join(' ');
   const blob = buildImagePdf(images, { title, producer: '箕面倒木報告' });
   return { blob, pageCount: pages.length, missingTiles: map.missingTiles };
 }

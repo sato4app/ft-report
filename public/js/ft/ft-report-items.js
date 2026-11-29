@@ -5,7 +5,7 @@
 //   candidates … 候補(入力欄で選べる値の一覧)
 // 設定は端末の localStorage にだけ保存する(サーバーには送らない)。
 import { readLocalJSON, writeLocalJSON } from '../common/storage.js';
-import { FT_REPORT_TITLE } from './ft-report-data.js';
+import { FT_REPORT_TITLE_LINES } from './ft-report-data.js';
 
 const SETTINGS_KEY = 'ft-report.itemSettings';
 // 以前の版で発見報告が覚えていた「前回の値」(記入者・通報先・通報手段)。
@@ -19,36 +19,34 @@ export const REPORT_TYPES = [
 ];
 
 // 記入項目(項目設定・入力の画面に並べる順)。kind で決められる設定が変わる:
-//   fixed    … 固定値(タイトル・サブタイトル)。値だけを決める。入力の画面には出さず、決めた値をそのまま報告書に使う。
-//              「入力する・しない」は選べない
+//   fixed    … 固定値(タイトル)。値だけを決める。入力の画面には出さず、決めた値をそのまま報告書に使う。
+//              「入力する・しない」は選べない。lineLabels があれば、その行数に分けて決める(値は行を改行でつないだもの)
 //   text     … 1 行の文字。入力する・しない、初期値、候補
 //   number   … 数字。入力する・しない、初期値
 //   textarea … 複数行の文字。入力する・しない、初期値
 //   choice   … 要・不要・未選択。入力する・しない、初期値
 //   auto     … アプリが値を作る(日時・通報日時・写真の見出し)。入力する・しないだけ
 // 項目ごとの指定:
-//   required     … 入力の画面で必須の欄にする(空のままでは出力できない)。項目設定で「入力しない」にもできる
 //   noDefault    … 初期値を決めない
 //   noCandidates … 候補を決めない
 // defaultValue は初めの状態の初期値(固定値では、その値。無ければ空)。
-// 固定値も、設定の default に入れる(タイトルを初期値として決めていた版の設定をそのまま読めるように)。
+// 固定値も、設定の default に入れる(タイトルを初期値として決めていた版の設定も読めるように。→ normalize)。
 export const REPORT_ITEMS = [
-  // 報告書のタイトル(見出し・ファイル名に使う)。発見報告・処理報告で同じものを初めの値にする。
-  // 2026-11-27 に初期値・候補を決める項目として足し、2026-11-29 に固定値にした(利用者の指示)
-  { key: 'title', label: 'タイトル', kind: 'fixed', defaultValue: FT_REPORT_TITLE,
-    note: '入力の画面には出しません。報告書の見出しとファイル名に使います。' },
-  // サブタイトル(2026-11-29 利用者の指示で足した)。報告書の見出しのタイトルの下に出す。ファイル名には使わない。
-  // 初めの値は空(空なら報告書にも出さない)
-  { key: 'subtitle', label: 'サブタイトル', kind: 'fixed',
-    note: '入力の画面には出しません。報告書の見出しのタイトルの下に出します（空なら出しません）。ファイル名には使いません。' },
-  // 案件番号・対象案件はタイトルの下に置く。初期値・候補は決めない。入力の画面では必須の欄にするが、
-  // 項目設定では必須にせず、「入力する・しない」を選べる(どれも 2026-11-29 利用者の指示)。
+  // 報告書のタイトル。発見報告・処理報告で同じものを初めの値にする。
+  // 2026-11-27 に初期値・候補を決める項目として足し、2026-11-29 に固定値にして、1 行目と 2 行目に分けた(利用者の指示)。
+  // 報告書の見出しには 1 行目と 2 行目を横に並べて出し、ファイル名には 1 行目だけを使う。
+  // (同じ日に足したサブタイトルの項目は、2 行目に置き換えてやめた)
+  { key: 'title', label: 'タイトル', kind: 'fixed', lineLabels: ['1 行目', '2 行目'],
+    defaultValue: FT_REPORT_TITLE_LINES.join('\n'),
+    note: '入力の画面には出しません。報告書の見出しには 1 行目と 2 行目を横に並べて出し、ファイル名には 1 行目だけを使います。' },
+  // 案件番号・対象案件はタイトルの下に置く。初期値・候補は決めない。必須にはしない(項目設定・入力の画面とも)。
+  // ほかの項目と同じく「入力する・しない」を選べる(どれも 2026-11-29 利用者の指示)。
   // 案件番号は報告書の見出しの左(以前の版の番号の枠)に出し、ファイル名にも使う。
   // 案件番号の key(caseId)は、最初に「案件ID」の名前で足したときのまま
-  { key: 'caseId', label: '案件番号', kind: 'text', required: true, noDefault: true, noCandidates: true,
-    note: '入力の画面では必須の欄です（空のままでは出力できません）。初期値・候補はありません。' },
-  { key: 'subject', label: '対象案件', kind: 'text', required: true, noDefault: true, noCandidates: true,
-    note: '入力の画面では必須の欄です（空のままでは出力できません）。初期値・候補はありません。' },
+  { key: 'caseId', label: '案件番号', kind: 'text', noDefault: true, noCandidates: true,
+    note: '初期値・候補はありません（報告ごとに入力の画面で入力します）。' },
+  { key: 'subject', label: '対象案件', kind: 'text', noDefault: true, noCandidates: true,
+    note: '初期値・候補はありません（報告ごとに入力の画面で入力します）。' },
   { key: 'date', label: '日時', kind: 'auto', note: '写真の撮影日時から作ります。' },
   { key: 'weather', label: '天気', kind: 'text', candidates: ['晴', '曇', '雨', '雪'] },
   { key: 'temperature', label: '気温（℃）', kind: 'number' },
@@ -105,6 +103,16 @@ function normalize(saved) {
     if (hasCandidates(item) && Array.isArray(s.candidates)) {
       target.candidates = s.candidates.map((c) => String(c).trim()).filter(Boolean);
     }
+  }
+  // タイトルを 1 行目・2 行目に分ける前(app-shell-2026-11-29.8 まで)の設定は、タイトルが 1 行(改行が無い)。
+  // 初めのタイトル(1 行目と 2 行目をつないだもの)のままなら、新しい初めの値(2 行に分けたもの)にする。
+  // 書き換えていたら 1 行目にし、サブタイトル(2 行目に置き換えてやめた項目)を決めていれば 2 行目にする
+  const oldTitle = saved.title?.default;
+  if (typeof oldTitle === 'string' && !oldTitle.includes('\n')) {
+    const oldSubtitle = typeof saved.subtitle?.default === 'string' ? saved.subtitle.default : '';
+    settings.title.default = oldTitle === FT_REPORT_TITLE_LINES.join('')
+      ? FT_REPORT_TITLE_LINES.join('\n')
+      : `${oldTitle}\n${oldSubtitle}`;
   }
   return settings;
 }

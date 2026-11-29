@@ -244,24 +244,6 @@
   resize: vertical;
 }
 
-/* 必須入力の印(案件番号・対象案件の欄の名前の右) */
-.ft-required {
-  margin-left: 0.4rem;
-  padding: 0 0.35rem;
-  font-size: 0.72rem;
-  font-weight: 600;
-  color: #fff;
-  background: var(--ft-theme-text);
-  border-radius: 4px;
-  vertical-align: 0.1em;
-}
-
-/* 必須入力の欄が空のまま出力しようとしたとき(書き始めたら消す) */
-.ft-field.is-invalid input {
-  border-color: #b91c1c;
-  box-shadow: 0 0 0 1px #b91c1c;
-}
-
 /* 場所の参考(写真に近い緊急ポイント) */
 .ft-found-ref {
   margin-top: 0.25rem;
