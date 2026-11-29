@@ -99,10 +99,11 @@ const PORTRAIT_SLOT = (() => {
   const w = Math.floor((RIGHT_W - PHOTO_GAP * 2) / 3);
   return { units: 2, w, h: Math.round(w * 4 / 3) };
 })();
-// 写真の左上に重ねる番号(白い字に黒い縁取り。2026-11-29 利用者の指示。どの写真の上でも読めるように)
-const PHOTO_NO_PX = 40;        // 字の大きさ(約 5mm)
-const PHOTO_NO_OUTLINE = 8;    // 縁取りの線の太さ(字の外側に半分ずつ出る)
-const PHOTO_NO_INSET = 10;     // 写真の左上の角から字までの間
+// 写真の左上に重ねる番号(白抜きの丸に黒い字。丸の縁は黒い線。2026-11-29 利用者の指示)。
+// 左の表の「①」と同じ見た目で、どの写真の上でも読めるようにする
+const PHOTO_NO_RADIUS = 22;    // 丸の半径(直径 約 5.6mm。地図の写真の印と同じ大きさ)
+const PHOTO_NO_BORDER = 3;     // 丸の縁の線の太さ
+const PHOTO_NO_INSET = 8;      // 写真の左上の角から丸までの間
 const MAP_W = RIGHT_W;
 const MAP_H = Math.round(RIGHT_W * 2 / 3);   // 地図の縦横比 3:2
 const MAP_SCALE = 2;                          // 地図のタイル 1px を 2px で描く(地図の文字を読める大きさにする)
@@ -403,21 +404,25 @@ function drawContact(ctx, report, row) {
   });
 }
 
-// 写真の左上に番号を重ねる(白い字に黒い縁取り)。(x, y) は写真を描いた範囲の左上
+// 写真の左上に番号を重ねる(白抜きの丸に黒い字。丸の縁は黒い線)。(x, y) は写真を描いた範囲の左上。
+// 2 桁の番号(10〜20)は丸に入るよう字を小さくする
 function drawPhotoNumber(ctx, no, x, y) {
   const text = String(no);
-  const tx = x + PHOTO_NO_INSET + PHOTO_NO_OUTLINE / 2;
-  const ty = y + PHOTO_NO_INSET + PHOTO_NO_OUTLINE / 2;
+  const cx = x + PHOTO_NO_INSET + PHOTO_NO_RADIUS;
+  const cy = y + PHOTO_NO_INSET + PHOTO_NO_RADIUS;
   ctx.save();
-  ctx.font = font(PHOTO_NO_PX, true);
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.lineJoin = 'round';
-  ctx.lineWidth = PHOTO_NO_OUTLINE;
-  ctx.strokeStyle = '#000';
-  ctx.strokeText(text, tx, ty);
+  ctx.beginPath();
+  ctx.arc(cx, cy, PHOTO_NO_RADIUS, 0, Math.PI * 2);
   ctx.fillStyle = '#fff';
-  ctx.fillText(text, tx, ty);
+  ctx.fill();
+  ctx.lineWidth = PHOTO_NO_BORDER;
+  ctx.strokeStyle = '#000';
+  ctx.stroke();
+  ctx.font = font(text.length > 1 ? 22 : 28, true);
+  ctx.fillStyle = '#000';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, cx, cy + 1);
   ctx.restore();
 }
 
@@ -469,7 +474,7 @@ async function drawPage(page, index, total, report, mapCanvas) {
   for (const item of page.right) {
     if (item.type === 'photos') {
       // 枠は行の上端にそろえる(横長と縦長が同じ行に混ざると、枠の高さが違うため)。写真は枠の中に収める。
-      // 番号は、写真を描いた範囲の左上に重ねる(白い字に黒い縁取り)
+      // 番号は、写真を描いた範囲の左上に重ねる(白抜きの丸に黒い字)
       for (const cell of item.cells) {
         const drawn = await drawPhoto(ctx, cell.photo.blob, cell.x, item.y, cell.w, cell.h);
         drawPhotoNumber(ctx, cell.photo.no, drawn.x, drawn.y);
