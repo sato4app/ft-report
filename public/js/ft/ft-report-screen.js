@@ -8,6 +8,7 @@
 // - 報告書と入力した内容は保存しない。閉じると消える。
 // - 入力する項目・初期値・候補は、項目設定(ft-item-settings.js。設定の読み書きは ft-report-items.js)に従う。
 //   入力しない項目は入力の画面に出さず、報告書では空欄にする。
+//   タイトルは項目設定の固定値で、入力の画面には出さない。
 // - 出力したあとも入力の画面は開いたまま(直してもう一度出力できる)。
 // - 写真は変えない・消さない。
 // - 「天気・気温を調べる」で、最初の写真の撮影時刻の箕面大滝付近の天気・気温を Open-Meteo から取って入れる(ft-weather.js)。
@@ -113,9 +114,13 @@ function buildDom() {
         <!-- 各欄の data-ft-item は項目設定の項目(ft-report-items.js の REPORT_ITEMS の key)。
              入力しない項目の欄は隠し、初期値と候補は applySettings で入れる -->
         <div class="ft-form">
-          <div class="ft-field" data-ft-item="title">
-            <label for="ftfTitle">タイトル</label>
-            <input type="text" id="ftfTitle" autocomplete="off" />
+          <div class="ft-field" data-ft-item="caseId">
+            <label for="ftfCaseId">案件ID</label>
+            <input type="text" id="ftfCaseId" autocomplete="off" />
+          </div>
+          <div class="ft-field" data-ft-item="subject">
+            <label for="ftfSubject">対象案件</label>
+            <input type="text" id="ftfSubject" autocomplete="off" />
           </div>
           <div class="ft-field" data-ft-item="date">
             <label for="ftfDate">日時</label>
@@ -140,10 +145,6 @@ function buildDom() {
           <div class="ft-field" data-ft-item="writer">
             <label for="ftfWriter">記入者</label>
             <input type="text" id="ftfWriter" autocomplete="off" />
-          </div>
-          <div class="ft-field" data-ft-item="subject">
-            <label for="ftfSubject">対象案件</label>
-            <input type="text" id="ftfSubject" autocomplete="off" />
           </div>
           <div class="ft-field" data-ft-item="place">
             <label for="ftfPlace">場所</label>
@@ -251,8 +252,8 @@ function buildDom() {
   const q = (sel) => modal.querySelector(sel);
   state.el = {
     modal, exportModal, busy,
-    heading: q('#ftFoundTitle'),   // 画面の見出し(報告書のタイトルの欄は title)
-    title: q('#ftfTitle'),
+    heading: q('#ftFoundTitle'),   // 画面の見出し(報告書のタイトルは項目設定の固定値で、入力の欄は無い)
+    caseId: q('#ftfCaseId'),
     selectBody: q('[data-step="select"]'),
     inputBody: q('[data-step="input"]'),
     grid: q('[data-ft-grid]'),
@@ -553,16 +554,17 @@ function checkedValue(name) {
   return state.el.modal.querySelector(`input[name="${name}"]:checked`)?.value ?? '';
 }
 
-// 入力の画面の値。入力しない項目(項目設定)は空にする(報告書では空欄)
+// 入力の画面の値。入力しない項目(項目設定)は空にする(報告書では空欄)。タイトルは項目設定の固定値
 function collectInput() {
   const { el } = state;
   const input = {
-    title: el.title.value,
+    title: state.settings.title.default,
+    caseId: el.caseId.value,
+    subject: el.subject.value,
     date: el.date.value,
     weather: el.weather.value,
     temperature: el.temperature.value,
     writer: el.writer.value,
-    subject: el.subject.value,
     place: el.place.value,
     reportTo: el.reportTo.value,
     reportMeans: el.reportMeans.value,

@@ -7,10 +7,10 @@ import { pad2, formatLocalDate } from '../common/utils.js';
 
 // 選べる写真の上限(番号は ①〜⑳)
 export const FT_REPORT_MAX_PHOTOS = 20;
-// 報告書のタイトル(様式の見出し)の初めの状態。項目設定の「タイトル」の初期値で、変えられる(ft-report-items.js)
+// 報告書のタイトル(見出し)の初めの状態。項目設定の「タイトル」の固定値で、項目設定で変えられる(ft-report-items.js)
 export const FT_REPORT_TITLE = '山麓保全委員会　山林部会活動報告（ハイキング道倒木整備サポート）';
-// ファイル名の頭
-const FILE_NAME_PREFIX = '山麓保全委員会 山林部会活動報告書';
+// ファイル名で、タイトル・案件ID・対象案件をつなぐ文字
+const FILE_NAME_SEPARATOR = '_';
 
 const WEEKDAYS = '日月火水木金土';
 
@@ -80,7 +80,8 @@ export function defaultCaption(photo) {
 
 // ===== 報告書の中身 =====
 // input: 入力の画面の値(どれも未入力でよい)
-//   title(報告書のタイトル), date, weather, temperature, writer, subject, place, reportTo, reportMeans,
+//   title(報告書のタイトル。項目設定の固定値), caseId(案件ID), subject(対象案件),
+//   date, weather, temperature, writer, place, reportTo, reportMeans,
 //   reportDate(type="date" の値 2026-11-10), participants, body,
 //   contactReportTo・contactGov('要' / '不要' / '')、notes、captions(写真の id → 見出し)
 // photos: 選んだ写真(選んだ順)。photos.js の写真({ id, name, timeMs, lat, lng, blob })
@@ -90,14 +91,14 @@ export function buildReport(input, photos) {
   const temperature = text(input.temperature);
   const reportDate = text(input.reportDate);
   return {
-    number: '',   // 番号は空欄で出す(採番か入力にするときは仕様を変える)
-    title: text(input.title),   // 空なら報告書のタイトルも空欄
+    title: text(input.title),     // 空なら報告書のタイトルも空欄
+    caseId: text(input.caseId),   // 見出しの左(以前の版の番号の枠)に出す
+    subject: text(input.subject),
 
     date: text(input.date),
     weather: text(input.weather),
     temperature: temperature ? `${temperature}℃` : '',
     writer: text(input.writer),
-    subject: text(input.subject),
     place: text(input.place),
     reportTo: text(input.reportTo),
     reportMeans: text(input.reportMeans),
@@ -131,11 +132,15 @@ export function sanitizeFileName(name) {
   return String(name ?? '').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim();
 }
 
-// 既定のファイル名(拡張子なし)。対象案件が空なら通報日時(無ければ今日)の YYYYMMDD
+// 既定のファイル名(拡張子なし): タイトル・案件ID・対象案件を「_」でつなぐ(空のものは飛ばす)。
+// 3 つとも空なら、通報日時(無ければ今日)の YYYYMMDD
 export function defaultReportFileName(report) {
-  const key = report.subject
-    || (report.reportDate ? report.reportDate.replaceAll('/', '') : formatLocalDate(Date.now()));
-  return sanitizeFileName(`${FILE_NAME_PREFIX} ${key}`);
+  const name = [report.title, report.caseId, report.subject]
+    .map((v) => sanitizeFileName(v))
+    .filter(Boolean)
+    .join(FILE_NAME_SEPARATOR);
+  if (name) return name;
+  return report.reportDate ? report.reportDate.replaceAll('/', '') : formatLocalDate(Date.now());
 }
 
 // ===== 地図データ(緊急ポイント・ルート) =====

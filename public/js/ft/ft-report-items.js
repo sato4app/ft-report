@@ -18,23 +18,29 @@ export const REPORT_TYPES = [
   { key: 'process', label: '処理報告' }
 ];
 
-// 記入項目(様式の欄の順)。kind で決められる設定が変わる:
+// 記入項目(項目設定・入力の画面に並べる順)。kind で決められる設定が変わる:
+//   fixed    … 固定値(タイトル)。値だけを決める。入力の画面には出さず、決めた値をそのまま報告書に使う。
+//              「入力する・しない」は選べない
 //   text     … 1 行の文字。入力する・しない、初期値、候補
 //   number   … 数字。入力する・しない、初期値
 //   textarea … 複数行の文字。入力する・しない、初期値
 //   choice   … 要・不要・未選択。入力する・しない、初期値
 //   auto     … アプリが値を作る(日時・通報日時・写真の見出し)。入力する・しないだけ
-// required の項目は「入力する・しない」を選べない(常に入力の画面に出す)。
-// defaultValue は初めの状態の初期値(無ければ空)。
-// 番号は入力しない(空欄で出す)ので、ここには無い。
+// defaultValue は初めの状態の初期値(固定値では、その値。無ければ空)。
+// 固定値も、設定の default に入れる(タイトルを初期値として決めていた版の設定をそのまま読めるように)。
 export const REPORT_ITEMS = [
-  // 報告書のタイトル(様式の見出し)。発見報告・処理報告で同じものを初期値にする(2026-11-27)
-  { key: 'title', label: 'タイトル', kind: 'text', required: true, defaultValue: FT_REPORT_TITLE },
+  // 報告書のタイトル(見出し・ファイル名に使う)。発見報告・処理報告で同じものを初めの値にする。
+  // 2026-11-27 に初期値・候補を決める項目として足し、2026-11-29 に固定値にした(利用者の指示)
+  { key: 'title', label: 'タイトル', kind: 'fixed', defaultValue: FT_REPORT_TITLE,
+    note: '入力の画面には出しません。報告書の見出しとファイル名に使います。' },
+  // 案件ID・対象案件はタイトルの下に置く(2026-11-29 利用者の指示)。
+  // 案件ID は報告書の見出しの左(以前の版の番号の枠)に出し、ファイル名にも使う
+  { key: 'caseId', label: '案件ID', kind: 'text' },
+  { key: 'subject', label: '対象案件', kind: 'text' },
   { key: 'date', label: '日時', kind: 'auto', note: '写真の撮影日時から作ります。' },
   { key: 'weather', label: '天気', kind: 'text', candidates: ['晴', '曇', '雨', '雪'] },
   { key: 'temperature', label: '気温（℃）', kind: 'number' },
   { key: 'writer', label: '記入者', kind: 'text' },
-  { key: 'subject', label: '対象案件', kind: 'text' },
   { key: 'place', label: '場所', kind: 'text' },
   { key: 'reportTo', label: '通報先', kind: 'text' },
   { key: 'reportMeans', label: '通報手段', kind: 'text', candidates: ['メール', '電話', 'LINE'] },
@@ -58,9 +64,9 @@ export function hasCandidates(item) {
   return item.kind === 'text';
 }
 
-// 「入力する・しない」を選べるか
+// 「入力する・しない」を選べるか(固定値は選べない。常に報告書に出す)
 export function hasToggle(item) {
-  return !item.required;
+  return item.kind !== 'fixed';
 }
 
 // 初めの状態の設定(全部の項目を入力する。初期値・候補は項目の定義のもの。無ければ空)
