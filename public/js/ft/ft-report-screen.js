@@ -8,7 +8,7 @@
 // - 報告書と入力した内容は保存しない。閉じると消える。
 // - 入力する項目・初期値・候補は、項目設定(ft-item-settings.js。設定の読み書きは ft-report-items.js)に従う。
 //   入力しない項目は入力の画面に出さず、報告書では空欄にする。
-//   タイトルは項目設定の固定値で、入力の画面には出さない。
+//   タイトル・サブタイトルは項目設定の固定値で、入力の画面には出さない。
 //   必須の欄(案件番号・対象案件。項目設定で入力するとき)が空のままでは出力しない(知らせて、その欄に移る)。
 // - 出力したあとも入力の画面は開いたまま(直してもう一度出力できる)。
 // - 写真は変えない・消さない。
@@ -576,11 +576,12 @@ function checkedValue(name) {
   return state.el.modal.querySelector(`input[name="${name}"]:checked`)?.value ?? '';
 }
 
-// 入力の画面の値。入力しない項目(項目設定)は空にする(報告書では空欄)。タイトルは項目設定の固定値
+// 入力の画面の値。入力しない項目(項目設定)は空にする(報告書では空欄)。タイトル・サブタイトルは項目設定の固定値
 function collectInput() {
   const { el } = state;
   const input = {
     title: state.settings.title.default,
+    subtitle: state.settings.subtitle.default,
     caseId: el.caseId.value,
     subject: el.subject.value,
     date: el.date.value,

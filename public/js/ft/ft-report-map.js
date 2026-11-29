@@ -29,6 +29,26 @@ const PHOTO_COLOR = '#ea580c';
 const MISSING_TILE_COLOR = '#d1d5db';
 const FONT_FAMILY = '"Hiragino Kaku Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic", Meiryo, sans-serif';
 
+// 写真の位置の印(オレンジの丸に白い番号)。(x, y) は丸の中心。scale は大きさの倍率(1 のとき半径 PHOTO_MARK_RADIUS px)
+const PHOTO_MARK_RADIUS = 11;
+function drawPhotoMark(ctx, x, y, no, scale) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, PHOTO_MARK_RADIUS * scale, 0, Math.PI * 2);
+  ctx.fillStyle = PHOTO_COLOR;
+  ctx.fill();
+  ctx.lineWidth = 2.5 * scale;
+  ctx.strokeStyle = '#fff';
+  ctx.stroke();
+  const label = String(no);
+  ctx.font = `bold ${(label.length > 1 ? 11 : 13) * scale}px ${FONT_FAMILY}`;
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, x, y + 0.5 * scale);
+  ctx.restore();
+}
+
 // 緯度経度を、ズーム z の世界座標(ピクセル)にする(Web メルカトル)
 function project(lat, lng, z) {
   const size = TILE_SIZE * 2 ** z;
@@ -199,26 +219,9 @@ export async function renderReportMap({ photos, features, width, height, scale =
   }
 
   // ----- 写真の位置(番号付きの丸)。小さい番号が上に来るよう、後ろの番号から描く -----
-  {
-    const r = 11 * scale;
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    for (const photo of [...photos].reverse()) {
-      const p = toCanvas(photo.lat, photo.lng);
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-      ctx.fillStyle = PHOTO_COLOR;
-      ctx.fill();
-      ctx.lineWidth = 2.5 * scale;
-      ctx.strokeStyle = '#fff';
-      ctx.stroke();
-      const label = String(photo.no);
-      ctx.font = `bold ${(label.length > 1 ? 11 : 13) * scale}px ${FONT_FAMILY}`;
-      ctx.fillStyle = '#fff';
-      ctx.fillText(label, p.x, p.y + 0.5 * scale);
-    }
-    ctx.restore();
+  for (const photo of [...photos].reverse()) {
+    const p = toCanvas(photo.lat, photo.lng);
+    drawPhotoMark(ctx, p.x, p.y, photo.no, scale);
   }
 
   // ----- 縮尺の目安(左下) -----

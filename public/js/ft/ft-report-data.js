@@ -80,7 +80,8 @@ export function defaultCaption(photo) {
 
 // ===== 報告書の中身 =====
 // input: 入力の画面の値(どれも未入力でよい)
-//   title(報告書のタイトル。項目設定の固定値), caseId(案件番号), subject(対象案件),
+//   title(報告書のタイトル。項目設定の固定値), subtitle(サブタイトル。項目設定の固定値),
+//   caseId(案件番号), subject(対象案件),
 //   date, weather, temperature, writer, place, reportTo, reportMeans,
 //   reportDate(type="date" の値 2026-11-10), participants, body,
 //   contactReportTo・contactGov('要' / '不要' / '')、notes、captions(写真の id → 見出し)
@@ -92,6 +93,7 @@ export function buildReport(input, photos) {
   const reportDate = text(input.reportDate);
   return {
     title: text(input.title),     // 空なら報告書のタイトルも空欄
+    subtitle: text(input.subtitle),   // 見出しのタイトルの下に出す。空なら出さない。ファイル名には使わない
     caseId: text(input.caseId),   // 見出しの左(以前の版の番号の枠)に出す
     subject: text(input.subject),
 
@@ -132,7 +134,7 @@ export function sanitizeFileName(name) {
   return String(name ?? '').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim();
 }
 
-// 既定のファイル名(拡張子なし): タイトル・案件番号・対象案件を「_」でつなぐ(空のものは飛ばす)。
+// 既定のファイル名(拡張子なし): タイトル・案件番号・対象案件を「_」でつなぐ(空のものは飛ばす。サブタイトルは使わない)。
 // 3 つとも空なら、通報日時(無ければ今日)の YYYYMMDD
 export function defaultReportFileName(report) {
   const name = [report.title, report.caseId, report.subject]

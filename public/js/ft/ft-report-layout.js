@@ -2,17 +2,19 @@
 // A4 縦のページを 1 枚ずつ画像(canvas)に描き、JPEG にして PDF(ft-pdf.js)に並べる。文字はスマホの日本語の字体で描く。
 //
 // ページの中身(2026-11-29 に、表の下へ流し込む形から、左右 2 段の形に変えた。利用者の指示):
-//   1 ページ目の上部 … 左に案件番号の枠(緑。以前の版の番号の枠)、その右の中央にタイトル。下に太い線
+//   1 ページ目の上部 … 左に案件番号の枠(緑。以前の版の番号の枠)、その右の中央にタイトル。
+//                      サブタイトルがあれば、タイトルの下に 2 行目として出す(見出しを高くする)。下に太い線
 //   左の段(幅の半分) … 表。対象案件・日時・天気・気温・記入者・場所・通報先・通報手段・通報日時・参加者・
 //                      写真(見出しの一覧)・活動内容・連絡の要否・連絡事項 を 1 行ずつ縦に並べる。
 //                      連絡事項の枠は、ページの下の余白の線まで伸ばす(中は空白)
-//   右の段(幅の半分) … 写真(① から順に。横長は 1 行に 2 枚、縦長は 1 行に 3 枚。各写真の上に番号)
+//   右の段(幅の半分) … 写真(① から順に。横長は 1 行に 2 枚、縦長は 1 行に 3 枚。各写真の左上に番号を重ねる)
 //                      → 地図(写真の撮影地点に番号)
 //   収まらない分は次のページへ送る。左右の段はそれぞれ別に送る(長い文は行の途中で、写真は行ごとに。地図は分けない)
 //   2 ページ目以降   … 上部に「案件番号　タイトル（続き）　対象案件」
 //   どのページも     … 下に「1 / 3」の形のページ番号
 // 手書き用の点線の罫線は引かない(2026-11-29 利用者の指示)。
-// 段の幅(1/3 → 半分)・写真の並べ方(縦長は 3 枚)・連絡事項の枠を伸ばすことは、同じ日に利用者の指示で変えた。
+// 段の幅(1/3 → 半分)・写真の並べ方(縦長は 3 枚)・連絡事項の枠を伸ばすこと・ページの余白を狭くすること・
+// 写真の番号を写真の左上に重ねることは、同じ日に利用者の指示で変えた。
 import { FT_REPORT_TITLE } from './ft-report-data.js';
 import { renderReportMap, computeMapView } from './ft-report-map.js';
 import { buildImagePdf } from './ft-pdf.js';
@@ -22,9 +24,11 @@ const PAGE_W = 1654;
 const PAGE_H = 2339;
 const MM = PAGE_W / 210;   // 1mm のピクセル数
 const PT = 200 / 72;       // 1pt のピクセル数
-const MARGIN_X = Math.round(14 * MM);
-const MARGIN_TOP = Math.round(12 * MM);
-const MARGIN_BOTTOM = Math.round(14 * MM);
+// ページの余白(2026-11-29 に、左右 14mm・上 12mm・下 14mm から狭くした。利用者の指示)。
+// 下はページ番号を置くので、少し広くしている。印刷機の印刷できない縁(5mm 前後)より狭くしない
+const MARGIN_X = Math.round(8 * MM);
+const MARGIN_TOP = Math.round(8 * MM);
+const MARGIN_BOTTOM = Math.round(10 * MM);
 const LEFT = MARGIN_X;
 const RIGHT = PAGE_W - MARGIN_X;
 const CONTENT_BOTTOM = PAGE_H - MARGIN_BOTTOM;
@@ -38,6 +42,7 @@ const FONT_PX = Math.round(10.5 * PT);    // 本文・欄の値
 const LABEL_PX = Math.round(10 * PT);     // 欄の名前
 const SMALL_PX = Math.round(9 * PT);      // 連絡の要否の「通報先」「行政」・ページ番号
 const TITLE_PX = Math.round(13 * PT);     // 見出し(タイトル・案件番号)
+const SUBTITLE_PX = Math.round(11 * PT);  // 見出しのサブタイトル
 const LINE_H = Math.round(FONT_PX * 1.45);
 
 // 色(様式の元の Excel に合わせたもの)
@@ -52,10 +57,20 @@ const COLOR_CONTACT_BG = '#d8e4bc';    // 連絡の要否の「通報先」「�
 const CASE_BOX_MIN_W = Math.round(CONTENT_W * 11 / 109.1);
 const CASE_BOX_MAX_W = Math.round(CONTENT_W * 0.3);
 const CASE_BOX_H = Math.round(11 * MM);
+// サブタイトルがあるときの見出しの高さ(案件番号の枠もこの高さにする)。タイトル・サブタイトルの行の中心の位置(見出しの高さに対する割合)
+const CASE_BOX_H_WITH_SUB = Math.round(16 * MM);
+const TITLE_MID_WITH_SUB = 0.36;
+const SUBTITLE_MID = 0.76;
 const CASE_PAD_X = 20;
 const TITLE_GAP = 20;
 const HEADER_BAR_H = 6;
-const FIRST_BODY_TOP = MARGIN_TOP + CASE_BOX_H + 8 + HEADER_BAR_H + 22;
+// 1 ページ目の見出しの高さと、その下の中身の始まり(サブタイトルの有無で変わる)
+function headerHeight(report) {
+  return report.subtitle ? CASE_BOX_H_WITH_SUB : CASE_BOX_H;
+}
+function firstBodyTop(report) {
+  return MARGIN_TOP + headerHeight(report) + 8 + HEADER_BAR_H + 22;
+}
 // 2 ページ目以降の上部
 const CONT_HEADER_H = 64;
 const CONT_BODY_TOP = MARGIN_TOP + CONT_HEADER_H + 16;
@@ -95,8 +110,10 @@ const PORTRAIT_SLOT = (() => {
   const w = Math.floor((RIGHT_W - PHOTO_GAP * 2) / 3);
   return { units: 2, w, h: Math.round(w * 4 / 3) };
 })();
-const PHOTO_LABEL_H = LINE_H;   // 写真の上の番号(①)
-const PHOTO_LABEL_GAP = 6;
+// 写真の左上に重ねる番号(白い字に黒い縁取り。2026-11-29 利用者の指示。どの写真の上でも読めるように)
+const PHOTO_NO_PX = 40;        // 字の大きさ(約 5mm)
+const PHOTO_NO_OUTLINE = 8;    // 縁取りの線の太さ(字の外側に半分ずつ出る)
+const PHOTO_NO_INSET = 10;     // 写真の左上の角から字までの間
 const MAP_W = RIGHT_W;
 const MAP_H = Math.round(RIGHT_W * 2 / 3);   // 地図の縦横比 3:2
 const MAP_SCALE = 2;                          // 地図のタイル 1px を 2px で描く(地図の文字を読める大きさにする)
@@ -202,7 +219,7 @@ function measureLeftRows(ctx, r) {
 // ===== 右の段の写真の行 =====
 // 写真を ① から順に、行の幅(ROW_UNITS)に入るだけ並べる。横長は 1 行に 2 枚、縦長は 1 行に 3 枚の大きさ。
 //   portraits: 写真ごとに縦長かどうか(report.photos と同じ順)
-// 返す値: [{ cells: [{ photo, x, w, h }], h(番号を含む行の高さ) }]
+// 返す値: [{ cells: [{ photo, x, w, h }], h(行の高さ) }]
 function photoRows(photos, portraits) {
   const rows = [];
   let row = null;
@@ -217,7 +234,7 @@ function photoRows(photos, portraits) {
     row.units += slot.units;
     row.boxH = Math.max(row.boxH, slot.h);
   });
-  return rows.map((r) => ({ cells: r.cells, h: PHOTO_LABEL_H + PHOTO_LABEL_GAP + r.boxH }));
+  return rows.map((r) => ({ cells: r.cells, h: r.boxH }));
 }
 
 // 写真が縦長かどうか(画像を読んで、縦横の大きさだけを見る。読めなければ横長とみなす)。
@@ -242,7 +259,7 @@ function planPages(ctx, report, portraits) {
   const pageAt = (i) => {
     while (pages.length <= i) {
       const first = pages.length === 0;
-      pages.push({ first, top: first ? FIRST_BODY_TOP : CONT_BODY_TOP, left: [], right: [] });
+      pages.push({ first, top: first ? firstBodyTop(report) : CONT_BODY_TOP, left: [], right: [] });
     }
     return pages[i];
   };
@@ -305,27 +322,34 @@ function planPages(ctx, report, portraits) {
 // ===== 描画 =====
 // 1 ページ目の上部(案件番号の枠・タイトル・太い線)
 function drawFirstHeader(ctx, report) {
-  // 案件番号の枠(緑の地に白い字。空なら枠だけ)
+  const h = headerHeight(report);
+  // 案件番号の枠(緑の地に白い字。空なら枠だけ)。高さは見出しと同じ
   ctx.font = font(TITLE_PX, true);
   const boxW = Math.min(CASE_BOX_MAX_W,
     Math.max(CASE_BOX_MIN_W, Math.ceil(ctx.measureText(report.caseId).width) + CASE_PAD_X * 2));
   ctx.fillStyle = COLOR_CASE_BG;
-  ctx.fillRect(LEFT, MARGIN_TOP, boxW, CASE_BOX_H);
+  ctx.fillRect(LEFT, MARGIN_TOP, boxW, h);
   if (report.caseId) {
     fitFont(ctx, report.caseId, boxW - CASE_PAD_X * 2, TITLE_PX, { bold: true });
     ctx.fillStyle = '#fff';
     ctx.textAlign = 'center';
-    ctx.fillText(report.caseId, LEFT + boxW / 2, MARGIN_TOP + CASE_BOX_H / 2);
+    ctx.fillText(report.caseId, LEFT + boxW / 2, MARGIN_TOP + h / 2);
   }
-  // タイトル(項目設定の固定値)。案件番号の枠の右の残りの幅の中央。入らなければ字を小さくする。空なら書かない
+  // タイトル(項目設定の固定値)。案件番号の枠の右の残りの幅の中央。入らなければ字を小さくする。空なら書かない。
+  // サブタイトル(項目設定の固定値)があれば、タイトルの下に少し小さい字で出す
   const titleLeft = LEFT + boxW + TITLE_GAP;
   const titleW = RIGHT - titleLeft;
+  const titleCenterX = titleLeft + titleW / 2;
   fitFont(ctx, report.title, titleW, TITLE_PX, { bold: true, minPx: 20 });
   ctx.fillStyle = COLOR_TEXT;
   ctx.textAlign = 'center';
-  ctx.fillText(report.title, titleLeft + titleW / 2, MARGIN_TOP + CASE_BOX_H / 2);
+  ctx.fillText(report.title, titleCenterX, MARGIN_TOP + h * (report.subtitle ? TITLE_MID_WITH_SUB : 0.5));
+  if (report.subtitle) {
+    fitFont(ctx, report.subtitle, titleW, SUBTITLE_PX, { bold: true });
+    ctx.fillText(report.subtitle, titleCenterX, MARGIN_TOP + h * SUBTITLE_MID);
+  }
   // 見出しの下の太い線
-  ctx.fillRect(LEFT, MARGIN_TOP + CASE_BOX_H + 8, CONTENT_W, HEADER_BAR_H);
+  ctx.fillRect(LEFT, MARGIN_TOP + h + 8, CONTENT_W, HEADER_BAR_H);
 }
 
 // 2 ページ目以降の上部: 「案件番号　タイトル（続き）　対象案件」(入らなければ字を小さくする)
@@ -396,7 +420,26 @@ function drawContact(ctx, report, row) {
   });
 }
 
-// 写真を枠(w × h)に縦横比を保って収めて描く
+// 写真の左上に番号を重ねる(白い字に黒い縁取り)。(x, y) は写真を描いた範囲の左上
+function drawPhotoNumber(ctx, no, x, y) {
+  const text = String(no);
+  const tx = x + PHOTO_NO_INSET + PHOTO_NO_OUTLINE / 2;
+  const ty = y + PHOTO_NO_INSET + PHOTO_NO_OUTLINE / 2;
+  ctx.save();
+  ctx.font = font(PHOTO_NO_PX, true);
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = PHOTO_NO_OUTLINE;
+  ctx.strokeStyle = '#000';
+  ctx.strokeText(text, tx, ty);
+  ctx.fillStyle = '#fff';
+  ctx.fillText(text, tx, ty);
+  ctx.restore();
+}
+
+// 写真を枠(w × h)に縦横比を保って収めて描く。返す値は、写真を描いた範囲 { x, y, w, h }
+// (読めなかったときは枠の範囲)
 async function drawPhoto(ctx, blob, x, y, w, h) {
   let bitmap = null;
   try {
@@ -404,7 +447,10 @@ async function drawPhoto(ctx, blob, x, y, w, h) {
     const s = Math.min(w / bitmap.width, h / bitmap.height);
     const dw = bitmap.width * s;
     const dh = bitmap.height * s;
-    ctx.drawImage(bitmap, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh);
+    const dx = x + (w - dw) / 2;
+    const dy = y + (h - dh) / 2;
+    ctx.drawImage(bitmap, dx, dy, dw, dh);
+    return { x: dx, y: dy, w: dw, h: dh };
   } catch {
     ctx.fillStyle = '#e5e7eb';
     ctx.fillRect(x, y, w, h);
@@ -412,6 +458,7 @@ async function drawPhoto(ctx, blob, x, y, w, h) {
     ctx.fillStyle = '#555';
     ctx.textAlign = 'center';
     ctx.fillText('写真を読めませんでした', x + w / 2, y + h / 2);
+    return { x, y, w, h };
   } finally {
     bitmap?.close?.();
   }
@@ -438,13 +485,11 @@ async function drawPage(page, index, total, report, mapCanvas) {
   // 右の段(写真 → 地図)
   for (const item of page.right) {
     if (item.type === 'photos') {
-      // 枠は行の上端にそろえる(横長と縦長が同じ行に混ざると、枠の高さが違うため)。写真は枠の中に収める
+      // 枠は行の上端にそろえる(横長と縦長が同じ行に混ざると、枠の高さが違うため)。写真は枠の中に収める。
+      // 番号は、写真を描いた範囲の左上に重ねる(白い字に黒い縁取り)
       for (const cell of item.cells) {
-        ctx.font = font(FONT_PX, true);
-        ctx.fillStyle = COLOR_TEXT;
-        ctx.textAlign = 'left';
-        ctx.fillText(cell.photo.label, cell.x, item.y + PHOTO_LABEL_H / 2);
-        await drawPhoto(ctx, cell.photo.blob, cell.x, item.y + PHOTO_LABEL_H + PHOTO_LABEL_GAP, cell.w, cell.h);
+        const drawn = await drawPhoto(ctx, cell.photo.blob, cell.x, item.y, cell.w, cell.h);
+        drawPhotoNumber(ctx, cell.photo.no, drawn.x, drawn.y);
       }
     } else if (item.type === 'map') {
       ctx.drawImage(mapCanvas, RIGHT_X, item.y, MAP_W, MAP_H);
