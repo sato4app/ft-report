@@ -80,6 +80,20 @@ export const TILES_VERSION_KEY = 'minoh-hiking.tiles-version';
 // タイルキャッシュ名は `gsi-{version}`。旧 version のキャッシュも保持し、全 gsi-* を横断参照する。
 export const TILE_CACHE_PREFIX = 'gsi-';
 export const TILE_URL_BASE = 'https://cyberjapandata.gsi.go.jp/xyz/std';
+// 端末に保存する基本の地図データ(z14〜17)の一番細かいズームレベルと、詳細な地図データのズームレベル(z18)。
+// Leaflet はズームレベルを四捨五入した段階の地図を使うため、z17.5 以上が詳細な地図データの範囲になる。
+// 詳細な地図データを表示できないとき(オフラインで端末に無い・取得に失敗した)は、
+// BASE_TILE_MAX_ZOOM の地図を引き伸ばして表示する(map/detail-tiles.js)
+export const BASE_TILE_MAX_ZOOM = 17;
+export const DETAIL_TILE_ZOOM = 18;
+
+// ===== 地図のズームレベル(map/map.js・map/zoom-control.js) =====
+// ズームレベルの刻み。ピンチ・ホイール・1本指ズーム・スライドバーで変えたズームレベルは、この刻みにそろう
+// (＋/−ボタンは 1 ずつ変わる)。画面右下のズームレベルも、この刻みの桁数(0.1 なら小数1桁)で表示する
+export const ZOOM_SNAP = 0.1;
+// ズームレベルのスライドバーで値を変えてから、操作が無いまま閉じるまでの秒数。
+// ズームレベルのボタンで開いただけ(まだ値を変えていない)のときは、自動では閉じない
+export const ZOOM_SLIDER_AUTO_CLOSE_SEC = 5;
 
 // ===== ダウンロード制御 =====
 export const CONCURRENCY = 4;      // タイル取得の同時実行数

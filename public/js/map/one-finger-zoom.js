@@ -5,7 +5,7 @@
 // 記録中も使える(記録中だけ止めることはしない)。
 // 拡大縮小の中心は、触れた地点。ただし現在地に追従しているあいだ(setOneFingerZoomAroundCenter)は
 // 現在地のある画面中央とし、ズームのあとに地図が現在地へ引き戻されて跳ねないようにする。
-// 途中の表示と、指を離したときに整数のズームレベルへそろえる処理は、Leaflet のピンチズーム
+// 途中の表示と、指を離したときにズームレベルを ZOOM_SNAP(0.1)刻みへそろえる処理は、Leaflet のピンチズーム
 // (TouchZoom)と同じ内部処理(_move / _animateZoom など)を使う。Leaflet 1.9.4 の内部実装に
 // 依存するため、Leaflet の版を変えたときはこの操作を確かめ直すこと。
 import * as L from 'leaflet';
@@ -70,7 +70,7 @@ export function enableOneFingerZoom(map) {
     map._moveStart(true, false);
   }
 
-  // 2回目のタッチを終える。拡大縮小していたら整数のズームレベルへそろえて true を返す
+  // 2回目のタッチを終える。拡大縮小していたらズームレベルを ZOOM_SNAP 刻みへそろえて true を返す
   function finish() {
     const g = gesture;
     if (!g) return false;

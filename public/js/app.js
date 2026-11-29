@@ -17,6 +17,8 @@
 //     utils.js          … 日付の書式・エスケープなどの小さな共通関数
 //   map/ … 地図・現在地
 //     map.js            … Leaflet 地図(初期化・右下のボタン・操作の検知)
+//     zoom-control.js   … 右下のズームレベル表示とスライドバー
+//     detail-tiles.js   … 詳細な地図データ(z18)を使うかの切り替え(使えないときは z17 を引き伸ばす)
 //     map-overlays.js   … 地図に重ねる表示(緊急ポイント・ハイキング・通行止め)
 //     marker-icons.js   … マーカーの図形
 //     one-finger-zoom.js… 1本指ズーム
@@ -47,9 +49,10 @@
 //     qrcode.js         … QRコードの生成(外部ライブラリ非依存)
 
 import {
-  initMap, resizeMap, getMap, setZoomDisplayVisible,
+  initMap, resizeMap, getMap,
   setCurrentMarkerButtonHandler, setCurrentMarkerButtonState
 } from './map/map.js';
+import { setZoomDisplayVisible } from './map/zoom-control.js';
 import { setOverlaysVisible } from './map/map-overlays.js';
 import {
   setLocationActiveForMapView, setCurrentMarkerVisible, setFollowCurrentLocation, showCurrentLocationSpot
@@ -64,7 +67,7 @@ import {
 } from './data/update.js';
 import {
   getManifestVersion, evaluateManifestVersion, openDownloadModal,
-  migrateLegacyPackages, initTilesEvents, setStatus, requestPersistentStorage
+  migrateLegacyPackages, initTilesEvents, setStatus, requestPersistentStorage, syncDetailTilesSaved
 } from './data/tiles.js';
 import { initMarkerSettings, applyMarkerSettings, openMarkerSettingsModal } from './map/marker-settings.js';
 import { renderQrSvg } from './info/qrcode.js';
@@ -167,6 +170,9 @@ async function init() {
   await migrateLegacyPackages();
   // ダウンロード済みのタイルがあれば、保存領域の永続化を依頼する(起動を待たせない)
   requestPersistentStorage();
+  // 詳細な地図データ(z18)を端末に保存済みかを地図に知らせる(オフラインで z18 を表示できるかの判断。
+  // 地図の初期化より前に届いても後に届いてもよい。起動を待たせない)
+  syncDetailTilesSaved();
   // アプリの更新版の確認は起動時には行わず、起動時画面のボタンをタップしたときに行う(bindEvents)
 
   // 共有地図を初期化(箕面大滝中心 / z=15、ホーム/マップで共通)

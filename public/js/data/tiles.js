@@ -15,6 +15,7 @@ import { savePackage, listPackages, clearPackages, deletePackage } from '../comm
 import { logHistory } from '../common/messages.js';
 import { t } from '../common/i18n.js';
 import { readLocal, writeLocal } from '../common/storage.js';
+import { setDetailTilesSaved } from '../map/detail-tiles.js';
 
 // ===== 状態 =====
 let manifest = null;
@@ -255,6 +256,20 @@ function reportTileJob(level, statusKey, logKey, params) {
 async function finishTileJob() {
   await refreshDownloadInfo();
   await requestPersistentStorage();
+  await syncDetailTilesSaved();
+}
+
+// 詳細な地図データ(z18)を端末に保存済みかを地図に知らせる(map/detail-tiles.js。オフラインで z18 を
+// 表示できるかの判断に使う)。保存済みとみなすのは、z18 のダウンロードを最後まで終えた記録
+// (ダウンロード履歴)があるとき(途中で止めたときは記録が残らない)。
+// 起動時(app.js)と、ダウンロード・更新・削除の後に呼ぶ
+export async function syncDetailTilesSaved() {
+  try {
+    const records = await listPackages();
+    setDetailTilesSaved(records.some((r) => r?.layerKey === DETAIL_LAYER_KEY));
+  } catch (err) {
+    console.warn('詳細な地図データの保存状況の確認に失敗:', err);
+  }
 }
 
 async function startDownload(layerKeys) {
@@ -498,6 +513,7 @@ async function onClearCache() {
     }
     await clearPackages();
     writeLocal(VERSION_STORAGE_KEY, null);
+    setDetailTilesSaved(false);
     hideUpdateBanner();
     setStatus(t('download.cleared'), 'success');
     await refreshDownloadInfo();

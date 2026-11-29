@@ -76,6 +76,11 @@ const DICT = {
   'map.toggleCurrentMarker': { ja: '現在地点をマーカー表示', en: 'Show Current Location Marker' },
   // 現在地点表示ボタン(ズームボタンの上)。メニューのトグルとは独立した単発の操作
   'map.showCurrentSpot': { ja: '現在地点表示', en: 'Show Current Location' },
+  // 画面右下のズームレベル(z=15.3)のボタンと、押すと左に開くスライドバー(zoom-control.js)。
+  // zoomLevel はスライドバーの読み上げ名、zoomSliderOpen / zoomSliderClose はボタンの title
+  'map.zoomLevel': { ja: 'ズームレベル', en: 'Zoom Level' },
+  'map.zoomSliderOpen': { ja: 'ズームレベル(押すとスライドバーを開きます)', en: 'Zoom level (tap to open the slider)' },
+  'map.zoomSliderClose': { ja: 'ズームレベル(押すとスライドバーを閉じます)', en: 'Zoom level (tap to close the slider)' },
   'map.toggleCenterCurrent': { ja: '現在地点は中央に表示', en: 'Keep Current Location Centered' },
   'map.toggleTrackRecording': { ja: '移動経路を記録', en: 'Record Track' },
   'map.togglePhotoCapture': { ja: '写真を撮影', en: 'Take Photos' },
@@ -647,9 +652,11 @@ const DICT = {
   'guide.mapControlsTitle': { ja: '画面の右下', en: 'The Bottom Right of the Screen' },
   'guide.mapControlsBody': {
     ja: '下から順に、国土地理院のクレジット・縮尺・ズームレベル・ズーム(＋/−)・現在地点表示ボタンです。\n' +
+        'ズームレベルを押すと、左にスライドバーが開き、ズームを細かく変えられます。\n' +
         '現在地点表示ボタンを押すと、現在地が画面の中央に来るように地図が動き、薄い青色の円が3秒かけて小さくなって消えます。\n' +
         '初めて使うときは位置情報の利用許可を聞かれます。「許可」を選んでください。',
     en: 'From the bottom up: the GSI credit, the scale bar, the zoom level, the zoom buttons (+/−) and the show-current-location button.\n' +
+        'Tap the zoom level to open a slider on its left for fine zoom control.\n' +
         'Pressing the show-current-location button moves the map so you are centered, and a pale blue circle shrinks over three seconds and disappears.\n' +
         'The first time, you will be asked to allow access to your location. Please choose "Allow".'
   },

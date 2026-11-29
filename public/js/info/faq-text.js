@@ -399,8 +399,8 @@ export const FAQ_SECTIONS = [
             en: 'If you are near a route, that area or zoom level may simply not be downloaded yet. Get it from "Download Map Data" somewhere with a signal.'
           },
           {
-            ja: 'ダウンロードで保存するのはズーム17(Z=17)までです。電波のない場所で一番細かい地図(Z=18)まで拡大すると白く抜けることがあるので、Z=17以下に縮小してください。',
-            en: 'Downloads save zoom levels up to 17 (Z=17). If you zoom in to the finest map (Z=18) where there is no signal, the map may be blank, so zoom out to Z=17 or below.'
+            ja: 'ダウンロードで保存するのはズーム17(Z=17)までです。電波のない場所でそれより拡大したときは、Z=17の地図を引き伸ばして表示するため、文字や線が少しぼやけます。',
+            en: 'Downloads save zoom levels up to 17 (Z=17). If you zoom in further where there is no signal, the Z=17 map is enlarged, so text and lines look a little blurry.'
           }
         ]
       },

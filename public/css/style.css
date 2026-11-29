@@ -23,6 +23,9 @@
   --explore-arrow-head-color: #ef6c00;      /* 矢じり */
   --explore-target-row-bg: #fff1e6;         /* 一覧の、案内している場所の行の地 */
   --explore-target-row-accent: #ea580c;     /* 一覧の、案内している場所の行の左の線 */
+
+  /* 画面右下のズームレベルのスライドバー(zoom-control.js)の色。アプリの基調色の緑 */
+  --zoom-control-accent-color: #2c7a3d;
 }
 
 /* ページ自体の拡大(2本指・ダブルタップ)を止め、縦横のスクロールだけを許す。
@@ -594,22 +597,51 @@ label {
 .leaflet-bottom { margin-bottom: var(--safe-area-bottom); }
 .leaflet-left { margin-left: var(--safe-area-left); }
 
-/* 現在ズームレベル表示: スケールとズームボタンの間(独立した行)に配置 */
-.leaflet-right .zoom-display {
+/* 現在ズームレベル(スケールとズームボタンの間・独立した行): 「z=15.3」のボタンと、押すとその左に開く
+   スライドバー(zoom-control.js)。ボタンは右端の同じ位置のまま、スライドバーは左へ伸びる */
+.leaflet-right .zoom-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.leaflet-right .zoom-level-button {
+  min-width: 56px;
+  margin: 0;
   background: rgba(255, 255, 255, 0.92);
   border: 2px solid rgba(0, 0, 0, 0.2);
   border-radius: 4px;
   padding: 4px 8px;
+  font-family: inherit;
   font-size: 12px;
   font-weight: 600;
   color: #333;
   background-clip: padding-box;
   line-height: 1.2;
   text-align: center;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
 }
 
-/* 「ズームレベルを表示」トグル OFF のとき */
-.leaflet-right .zoom-display[hidden] {
+/* スライドバーを開いている間は、ボタンの枠をアプリの基調色にする */
+.leaflet-right .zoom-level-button[aria-expanded="true"] {
+  border-color: var(--zoom-control-accent-color);
+}
+
+.leaflet-right .zoom-slider {
+  width: 170px;
+  max-width: 45vw;
+  margin: 0;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.92);
+  accent-color: var(--zoom-control-accent-color);
+  cursor: pointer;
+}
+
+/* 「ズームレベルを表示」トグル OFF のとき(ボタンもスライドバーも隠す)と、スライドバーを閉じているとき */
+.leaflet-right .zoom-control[hidden],
+.leaflet-right .zoom-slider[hidden] {
   display: none;
 }
 

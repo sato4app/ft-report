@@ -1,13 +1,17 @@
 // Leaflet 地図モジュール
 // - 地図の初期化と共有インスタンスの提供(getMap)
-// - 地図の右下のボタン類(ズームレベル表示・現在地点表示ボタン)
+// - 地図の右下のボタン類(現在地点表示ボタン。ズームレベルとスライドバーは zoom-control.js)
 // - 利用者による地図の操作の検知(現在地への追従を一時的に止めるため)
 // 地図に重ねる表示は map-overlays.js、マーカーの図形は marker-icons.js、
-// 1本指ズームは one-finger-zoom.js が担う。
+// 1本指ズームは one-finger-zoom.js、詳細な地図データ(z18)を使うかの切り替えは detail-tiles.js が担う。
+// ズームレベルは ZOOM_SNAP(0.1)刻み(＋/−ボタンは 1 ずつ)。
 // leaflet-src.esm.js は名前空間exportのため `* as L` で受ける(default exportではない)
 import * as L from 'leaflet';
 import { t } from '../common/i18n.js';
+import { ZOOM_SNAP, DETAIL_TILE_ZOOM } from '../common/config.js';
 import { enableOneFingerZoom } from './one-finger-zoom.js';
+import { addZoomControl } from './zoom-control.js';
+import { watchDetailTiles } from './detail-tiles.js';
 
 const GSI_TILE_URL = 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png';
 const GSI_ATTRIBUTION =
@@ -43,6 +47,7 @@ export function initMap(containerId) {
     zoom: INITIAL_ZOOM,
     minZoom: MIN_ZOOM,
     maxZoom: MAX_ZOOM,
+    zoomSnap: ZOOM_SNAP,
     zoomControl: false,
     attributionControl: false,
     // ダブルタップでの拡大は使わない。記録中は画面が消えないため、ポケットの中で布越しに触れて
@@ -57,18 +62,23 @@ export function initMap(containerId) {
   // 利用者が地図を操作した時刻を覚える(操作の直後は現在地へ引き戻さないため。geolocation.js)
   watchUserInteraction(map);
 
-  L.tileLayer(GSI_TILE_URL, {
+  // maxNativeZoom(使う地図の段階の上限)は、z18 を表示できないとき 17 に下げる(detail-tiles.js)。
+  // 上限を超えるズームレベルでは、上限の段階の地図を引き伸ばして表示する
+  const tileLayer = L.tileLayer(GSI_TILE_URL, {
     attribution: GSI_ATTRIBUTION,
     minZoom: MIN_ZOOM,
     maxZoom: MAX_ZOOM,
+    maxNativeZoom: DETAIL_TILE_ZOOM,
     crossOrigin: true
-  }).addTo(map);
+  });
+  watchDetailTiles(tileLayer);
+  tileLayer.addTo(map);
 
   // 右下に下から: 国土地理院クレジット → 縮尺 → ズームレベル → ズーム(＋/−) → 現在地点表示ボタン。
   // bottomright は後から追加したものほど上に積まれるため、下から順に追加する。
   L.control.attribution({ position: 'bottomright' }).addTo(map);
   L.control.scale({ position: 'bottomright', metric: true, imperial: false, maxWidth: 150 }).addTo(map);
-  new ZoomDisplayControl({ position: 'bottomright' }).addTo(map);
+  addZoomControl(map);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   new CurrentMarkerControl({ position: 'bottomright' }).addTo(map);
 
@@ -150,25 +160,6 @@ function watchUserInteraction(map) {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') activePointers.clear();
   });
-}
-
-// ===== 現在のズームレベル表示(ズームボタンの下) =====
-let zoomDisplayEl = null;
-
-const ZoomDisplayControl = L.Control.extend({
-  onAdd(map) {
-    const div = L.DomUtil.create('div', 'zoom-display');
-    const update = () => { div.textContent = `z=${map.getZoom()}`; };
-    update();
-    map.on('zoomend', update);
-    zoomDisplayEl = div;
-    return div;
-  }
-});
-
-// ズームレベル表示の ON/OFF(表示設定パネルの「ズームレベルを表示」から呼ぶ)
-export function setZoomDisplayVisible(on) {
-  if (zoomDisplayEl) zoomDisplayEl.hidden = !on;
 }
 
 // ===== 現在地点表示ボタン(ズームボタンの上) =====

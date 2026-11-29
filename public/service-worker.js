@@ -4,7 +4,7 @@
 // - app-shell-{日付}.{連番}: アプリシェル(HTML/CSS/JS、CDN、アイコン)。取得戦略は handleShellRequest。
 // 公開API(/api/*)は横取りしない。取得とキャッシュはアプリ側(published-data.js)が version を見て行う。
 
-const SHELL_CACHE = 'app-shell-2026-11-28.7';
+const SHELL_CACHE = 'app-shell-2026-11-29.1';
 const TILE_CACHE_PREFIX = 'gsi-';
 const SHELL_CACHE_PREFIX = 'app-shell-';
 
@@ -47,6 +47,8 @@ const SHELL_LOCAL_PATHS = [
   './js/common/file-export.js',
   // 地図・現在地・表示設定パネル・マーカーの設定・場所を検索
   './js/map/map.js',
+  './js/map/zoom-control.js',
+  './js/map/detail-tiles.js',
   './js/map/map-overlays.js',
   './js/map/marker-icons.js',
   './js/map/one-finger-zoom.js',
