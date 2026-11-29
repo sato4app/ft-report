@@ -2,12 +2,12 @@
 // A4 縦のページを 1 枚ずつ画像(canvas)に描き、JPEG にして PDF(ft-pdf.js)に並べる。文字はスマホの日本語の字体で描く。
 //
 // ページの中身(2026-11-29 に、表の下へ流し込む形から、左右 2 段の形に変えた。利用者の指示):
-//   1 ページ目の上部 … 左に案件ID の枠(緑。以前の版の番号の枠)、その右の中央にタイトル。下に太い線
+//   1 ページ目の上部 … 左に案件番号の枠(緑。以前の版の番号の枠)、その右の中央にタイトル。下に太い線
 //   左の段(幅 1/3)   … 表。対象案件・日時・天気・気温・記入者・場所・通報先・通報手段・通報日時・参加者・
 //                      写真(見出しの一覧)・活動内容・連絡の要否・連絡事項 を 1 行ずつ縦に並べる
 //   右の段(残り)     … 写真(① から順に 1 行に 2 枚。各写真の上に番号) → 地図(写真の撮影地点に番号)
 //   収まらない分は次のページへ送る。左右の段はそれぞれ別に送る(長い文は行の途中で、写真は行ごとに。地図は分けない)
-//   2 ページ目以降   … 上部に「案件ID　タイトル（続き）　対象案件」
+//   2 ページ目以降   … 上部に「案件番号　タイトル（続き）　対象案件」
 //   どのページも     … 下に「1 / 3」の形のページ番号
 // 手書き用の点線の罫線は引かない(2026-11-29 利用者の指示)。
 import { FT_REPORT_TITLE } from './ft-report-data.js';
@@ -34,18 +34,18 @@ const FONT_FAMILY = '"Hiragino Kaku Gothic ProN", "Hiragino Sans", "Meiryo UI", 
 const FONT_PX = Math.round(10.5 * PT);    // 本文・欄の値
 const LABEL_PX = Math.round(10 * PT);     // 欄の名前
 const SMALL_PX = Math.round(9 * PT);      // 連絡の要否の「通報先」「行政」・ページ番号
-const TITLE_PX = Math.round(13 * PT);     // 見出し(タイトル・案件ID)
+const TITLE_PX = Math.round(13 * PT);     // 見出し(タイトル・案件番号)
 const LINE_H = Math.round(FONT_PX * 1.45);
 
 // 色(様式の元の Excel に合わせたもの)
 const COLOR_TEXT = '#111';
 const COLOR_LINE = '#222';
 const COLOR_LABEL_BG = '#eeece1';      // 欄の名前の地(様式の薄いベージュ)
-const COLOR_CASE_BG = '#00b050';       // 案件ID の枠(様式の番号の枠の緑)
+const COLOR_CASE_BG = '#00b050';       // 案件番号の枠(様式の番号の枠の緑)
 const COLOR_CONTACT_BG = '#d8e4bc';    // 連絡の要否の「通報先」「行政」の地
 
 // ===== 見出し =====
-// 案件ID の枠の幅は、案件ID の長さに合わせて広げる(最小は様式の番号の枠の幅。上限を超えたら字を小さくする)
+// 案件番号の枠の幅は、案件番号の長さに合わせて広げる(最小は様式の番号の枠の幅。上限を超えたら字を小さくする)
 const CASE_BOX_MIN_W = Math.round(CONTENT_W * 11 / 109.1);
 const CASE_BOX_MAX_W = Math.round(CONTENT_W * 0.3);
 const CASE_BOX_H = Math.round(11 * MM);
@@ -254,9 +254,9 @@ function planPages(ctx, report) {
 }
 
 // ===== 描画 =====
-// 1 ページ目の上部(案件ID の枠・タイトル・太い線)
+// 1 ページ目の上部(案件番号の枠・タイトル・太い線)
 function drawFirstHeader(ctx, report) {
-  // 案件ID の枠(緑の地に白い字。空なら枠だけ)
+  // 案件番号の枠(緑の地に白い字。空なら枠だけ)
   ctx.font = font(TITLE_PX, true);
   const boxW = Math.min(CASE_BOX_MAX_W,
     Math.max(CASE_BOX_MIN_W, Math.ceil(ctx.measureText(report.caseId).width) + CASE_PAD_X * 2));
@@ -268,7 +268,7 @@ function drawFirstHeader(ctx, report) {
     ctx.textAlign = 'center';
     ctx.fillText(report.caseId, LEFT + boxW / 2, MARGIN_TOP + CASE_BOX_H / 2);
   }
-  // タイトル(項目設定の固定値)。案件ID の枠の右の残りの幅の中央。入らなければ字を小さくする。空なら書かない
+  // タイトル(項目設定の固定値)。案件番号の枠の右の残りの幅の中央。入らなければ字を小さくする。空なら書かない
   const titleLeft = LEFT + boxW + TITLE_GAP;
   const titleW = RIGHT - titleLeft;
   fitFont(ctx, report.title, titleW, TITLE_PX, { bold: true, minPx: 20 });
@@ -279,7 +279,7 @@ function drawFirstHeader(ctx, report) {
   ctx.fillRect(LEFT, MARGIN_TOP + CASE_BOX_H + 8, CONTENT_W, HEADER_BAR_H);
 }
 
-// 2 ページ目以降の上部: 「案件ID　タイトル（続き）　対象案件」(入らなければ字を小さくする)
+// 2 ページ目以降の上部: 「案件番号　タイトル（続き）　対象案件」(入らなければ字を小さくする)
 function drawContinuedHeader(ctx, report) {
   const head = report.title ? `${report.title}（続き）` : '（続き）';
   const text = [report.caseId, head, report.subject].filter(Boolean).join('　');
@@ -444,7 +444,7 @@ export async function buildReportPdf(report, features) {
   }
   map.canvas.width = 0;
   map.canvas.height = 0;
-  // PDF の文書の情報のタイトル: タイトル・案件ID・対象案件(タイトルが空なら、初めのタイトル)
+  // PDF の文書の情報のタイトル: タイトル・案件番号・対象案件(タイトルが空なら、初めのタイトル)
   const title = [report.title || FT_REPORT_TITLE, report.caseId, report.subject].filter(Boolean).join(' ');
   const blob = buildImagePdf(images, { title, producer: '箕面倒木報告' });
   return { blob, pageCount: pages.length, missingTiles: map.missingTiles };

@@ -9,7 +9,7 @@ import { pad2, formatLocalDate } from '../common/utils.js';
 export const FT_REPORT_MAX_PHOTOS = 20;
 // 報告書のタイトル(見出し)の初めの状態。項目設定の「タイトル」の固定値で、項目設定で変えられる(ft-report-items.js)
 export const FT_REPORT_TITLE = '山麓保全委員会　山林部会活動報告（ハイキング道倒木整備サポート）';
-// ファイル名で、タイトル・案件ID・対象案件をつなぐ文字
+// ファイル名で、タイトル・案件番号・対象案件をつなぐ文字
 const FILE_NAME_SEPARATOR = '_';
 
 const WEEKDAYS = '日月火水木金土';
@@ -80,7 +80,7 @@ export function defaultCaption(photo) {
 
 // ===== 報告書の中身 =====
 // input: 入力の画面の値(どれも未入力でよい)
-//   title(報告書のタイトル。項目設定の固定値), caseId(案件ID), subject(対象案件),
+//   title(報告書のタイトル。項目設定の固定値), caseId(案件番号), subject(対象案件),
 //   date, weather, temperature, writer, place, reportTo, reportMeans,
 //   reportDate(type="date" の値 2026-11-10), participants, body,
 //   contactReportTo・contactGov('要' / '不要' / '')、notes、captions(写真の id → 見出し)
@@ -132,7 +132,7 @@ export function sanitizeFileName(name) {
   return String(name ?? '').replace(/[\\/:*?"<>|]/g, '_').replace(/\s+/g, ' ').trim();
 }
 
-// 既定のファイル名(拡張子なし): タイトル・案件ID・対象案件を「_」でつなぐ(空のものは飛ばす)。
+// 既定のファイル名(拡張子なし): タイトル・案件番号・対象案件を「_」でつなぐ(空のものは飛ばす)。
 // 3 つとも空なら、通報日時(無ければ今日)の YYYYMMDD
 export function defaultReportFileName(report) {
   const name = [report.title, report.caseId, report.subject]

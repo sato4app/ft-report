@@ -9,6 +9,7 @@
 // - 入力する項目・初期値・候補は、項目設定(ft-item-settings.js。設定の読み書きは ft-report-items.js)に従う。
 //   入力しない項目は入力の画面に出さず、報告書では空欄にする。
 //   タイトルは項目設定の固定値で、入力の画面には出さない。
+//   必須入力の項目(案件番号・対象案件)が空のままでは出力しない(知らせて、その欄に移る)。
 // - 出力したあとも入力の画面は開いたまま(直してもう一度出力できる)。
 // - 写真は変えない・消さない。
 // - 「天気・気温を調べる」で、最初の写真の撮影時刻の箕面大滝付近の天気・気温を Open-Meteo から取って入れる(ft-weather.js)。
@@ -26,7 +27,7 @@ import {
 } from './ft-report-data.js';
 import { FT_MAP_WARN_ZOOM } from './ft-report-map.js';
 import { estimateReportMapZoom, buildReportPdf } from './ft-report-layout.js';
-import { REPORT_ITEMS, hasCandidates, loadItemSettings } from './ft-report-items.js';
+import { REPORT_ITEMS, hasDefault, hasCandidates, loadItemSettings } from './ft-report-items.js';
 import { fetchMinohWeather, WEATHER_SOURCE } from './ft-weather.js';
 
 // 報告の種類ごとの違い(key は ft-report-items.js の REPORT_TYPES と同じ)
@@ -115,12 +116,12 @@ function buildDom() {
              入力しない項目の欄は隠し、初期値と候補は applySettings で入れる -->
         <div class="ft-form">
           <div class="ft-field" data-ft-item="caseId">
-            <label for="ftfCaseId">案件ID</label>
-            <input type="text" id="ftfCaseId" autocomplete="off" />
+            <label for="ftfCaseId">案件番号<span class="ft-required">必須</span></label>
+            <input type="text" id="ftfCaseId" autocomplete="off" required />
           </div>
           <div class="ft-field" data-ft-item="subject">
-            <label for="ftfSubject">対象案件</label>
-            <input type="text" id="ftfSubject" autocomplete="off" />
+            <label for="ftfSubject">対象案件<span class="ft-required">必須</span></label>
+            <input type="text" id="ftfSubject" autocomplete="off" required />
           </div>
           <div class="ft-field" data-ft-item="date">
             <label for="ftfDate">日時</label>
@@ -284,6 +285,11 @@ function buildDom() {
     save: exportModal.querySelector('[data-ft-save]')
   };
 
+  // 必須入力の欄は、書き始めたら「入力してください」の印を消す
+  modal.addEventListener('input', (e) => {
+    const field = e.target.closest('.ft-field.is-invalid');
+    if (field && e.target.value.trim()) field.classList.remove('is-invalid');
+  });
   modal.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t) return;
@@ -315,7 +321,7 @@ function applySettings() {
     if (item.kind === 'choice') {
       const radio = el.modal.querySelector(`[data-ft-item="${item.key}"] input[value="${s.default}"]`);
       if (radio) radio.checked = true;
-    } else if (item.kind !== 'auto' && el[item.key]) {
+    } else if (hasDefault(item) && el[item.key]) {
       el[item.key].value = s.default;
     }
     if (hasCandidates(item) && s.candidates.length > 0 && el[item.key]) {
@@ -342,6 +348,21 @@ function applySettings() {
 // 項目を入力するかどうか(項目設定)
 function isEnabled(key) {
   return state.settings[key]?.enabled !== false;
+}
+
+// 必須入力の項目(案件番号・対象案件)が全部入っているか。
+// 空の欄があれば、欄に印を付けて知らせ、最初の空の欄に移って false
+function checkRequired() {
+  const { el } = state;
+  const missing = REPORT_ITEMS.filter((item) => item.required && el[item.key] && !el[item.key].value.trim());
+  for (const item of REPORT_ITEMS) {
+    if (!item.required || !el[item.key]) continue;
+    el[item.key].closest('.ft-field').classList.toggle('is-invalid', missing.includes(item));
+  }
+  if (missing.length === 0) return true;
+  showToast(`${missing.map((item) => item.label).join('・')}を入力してください`, { durationSec: 4 });
+  el[missing[0].key].focus();
+  return false;
 }
 
 function showStep(step) {
@@ -594,6 +615,7 @@ async function startOutput() {
   blurActiveElement();
   const photos = selectedPhotos();
   if (photos.length === 0) return;
+  if (!checkRequired()) return;
   const report = buildReport(collectInput(), photos);
   setBusy(true);
   let result;

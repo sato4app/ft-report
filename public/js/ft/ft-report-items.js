@@ -26,6 +26,10 @@ export const REPORT_TYPES = [
 //   textarea … 複数行の文字。入力する・しない、初期値
 //   choice   … 要・不要・未選択。入力する・しない、初期値
 //   auto     … アプリが値を作る(日時・通報日時・写真の見出し)。入力する・しないだけ
+// 項目ごとの指定:
+//   required     … 必須入力。「入力する・しない」を選べず、入力の画面で空のままでは出力できない
+//   noDefault    … 初期値を決めない
+//   noCandidates … 候補を決めない
 // defaultValue は初めの状態の初期値(固定値では、その値。無ければ空)。
 // 固定値も、設定の default に入れる(タイトルを初期値として決めていた版の設定をそのまま読めるように)。
 export const REPORT_ITEMS = [
@@ -33,14 +37,17 @@ export const REPORT_ITEMS = [
   // 2026-11-27 に初期値・候補を決める項目として足し、2026-11-29 に固定値にした(利用者の指示)
   { key: 'title', label: 'タイトル', kind: 'fixed', defaultValue: FT_REPORT_TITLE,
     note: '入力の画面には出しません。報告書の見出しとファイル名に使います。' },
-  // 案件ID・対象案件はタイトルの下に置く(2026-11-29 利用者の指示)。
-  // 案件ID は報告書の見出しの左(以前の版の番号の枠)に出し、ファイル名にも使う
-  { key: 'caseId', label: '案件ID', kind: 'text' },
-  { key: 'subject', label: '対象案件', kind: 'text' },
+  // 案件番号・対象案件はタイトルの下に置く。どちらも必須入力で、初期値・候補は決めない(2026-11-29 利用者の指示)。
+  // 案件番号は報告書の見出しの左(以前の版の番号の枠)に出し、ファイル名にも使う。
+  // 案件番号の key(caseId)は、最初に「案件ID」の名前で足したときのまま
+  { key: 'caseId', label: '案件番号', kind: 'text', required: true, noDefault: true, noCandidates: true,
+    note: '報告ごとに、入力の画面で必ず入力します。' },
+  { key: 'subject', label: '対象案件', kind: 'text', required: true, noDefault: true, noCandidates: true,
+    note: '報告ごとに、入力の画面で必ず入力します。' },
   { key: 'date', label: '日時', kind: 'auto', note: '写真の撮影日時から作ります。' },
   { key: 'weather', label: '天気', kind: 'text', candidates: ['晴', '曇', '雨', '雪'] },
   { key: 'temperature', label: '気温（℃）', kind: 'number' },
-  { key: 'writer', label: '記入者', kind: 'text' },
+  { key: 'writer', label: '記入者', kind: 'text', noCandidates: true },   // 候補は決めない(2026-11-29 利用者の指示)
   { key: 'place', label: '場所', kind: 'text' },
   { key: 'reportTo', label: '通報先', kind: 'text' },
   { key: 'reportMeans', label: '通報手段', kind: 'text', candidates: ['メール', '電話', 'LINE'] },
@@ -57,16 +64,16 @@ export const REPORT_ITEMS = [
 export const CHOICE_VALUES = ['要', '不要', ''];
 
 export function hasDefault(item) {
-  return item.kind !== 'auto';
+  return item.kind !== 'auto' && !item.noDefault;
 }
 
 export function hasCandidates(item) {
-  return item.kind === 'text';
+  return item.kind === 'text' && !item.noCandidates;
 }
 
-// 「入力する・しない」を選べるか(固定値は選べない。常に報告書に出す)
+// 「入力する・しない」を選べるか(固定値・必須入力は選べない。常に報告書に出す)
 export function hasToggle(item) {
-  return item.kind !== 'fixed';
+  return item.kind !== 'fixed' && !item.required;
 }
 
 // 初めの状態の設定(全部の項目を入力する。初期値・候補は項目の定義のもの。無ければ空)
