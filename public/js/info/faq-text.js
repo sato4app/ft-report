@@ -399,8 +399,8 @@ export const FAQ_SECTIONS = [
             en: 'If you are near a route, that area or zoom level may simply not be downloaded yet. Get it from "Download Map Data" somewhere with a signal.'
           },
           {
-            ja: 'ダウンロードで保存するのはズーム17(Z=17)までです。電波のない場所でそれより拡大したときは、Z=17の地図を引き伸ばして表示するため、文字や線が少しぼやけます。',
-            en: 'Downloads save zoom levels up to 17 (Z=17). If you zoom in further where there is no signal, the Z=17 map is enlarged, so text and lines look a little blurry.'
+            ja: 'ダウンロードで保存するのは、通常はズーム17(Z=17)までです。電波のない場所でそれより拡大したときは、Z=17の地図を引き伸ばして表示するため、文字や線が少しぼやけます。「詳細な地図データ(z=18)も含める」をオンにしてダウンロードしておくと、Z=18の地図で表示します。',
+            en: 'Downloads normally save zoom levels up to 17 (Z=17). If you zoom in further where there is no signal, the Z=17 map is enlarged, so text and lines look a little blurry. Download with "Include Detailed Map Data (z=18)" turned on to see the Z=18 map instead.'
           }
         ]
       },
@@ -646,8 +646,8 @@ export const FAQ_SECTIONS = [
         },
         a: [
           {
-            ja: '「地図データのダウンロード」画面の「クリア」で、保存済みの地図データを削除できます(確認が表示されます)。保存される地図データは 約 8.5 MB です。',
-            en: '"Clear" on the "Download Map Data" screen deletes the saved map data (you will be asked to confirm). The saved map data is about 8.5 MB.'
+            ja: '「地図データのダウンロード」画面の「クリア」で、保存済みの地図データを削除できます(確認が表示されます)。保存される地図データは 約 8.5 MB です(詳細な地図データ(z=18)も含めたときは 約 14 MB)。',
+            en: '"Clear" on the "Download Map Data" screen deletes the saved map data (you will be asked to confirm). The saved map data is about 8.5 MB (about 14 MB if detailed map data (z=18) is included).'
           }
         ]
       },

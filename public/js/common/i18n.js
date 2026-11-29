@@ -427,6 +427,11 @@ const DICT = {
     ja: '電波が届かない場所でも地図を表示（オフライン対応）できるよう、地図データを端末に保存します。',
     en: 'Saves map data on your device so the map can be shown where there is no signal (offline support).'
   },
+  // 説明文の2段落目: ダウンロードの対象の範囲(タイル一覧は箕面ハイキングマップのエリアの分だけ)
+  'download.areaNote': {
+    ja: 'ダウンロードの対象は、箕面ハイキングマップのエリアに限ります。',
+    en: 'Only the Minoh Hiking Map area is downloaded.'
+  },
   // バージョン行: ラベルと、状態別の値(未ダウンロード / 最新 / 更新あり)。
   // 「保存済み ⇒ 最新」の形は版番号と矢印だけなので tiles.js 側で組み立てる
   'download.versionLabel': { ja: '端末の地図データ ⇒ 配信中の最新', en: 'On Device ⇒ Latest Available' },
@@ -446,7 +451,7 @@ const DICT = {
     en: 'Size: approx. {size} MB (approx. {delta} MB to add)'
   },
   'download.sizeNoAddition': { ja: 'サイズ：約{size}MB（追加分 なし）', en: 'Size: approx. {size} MB (nothing to add)' },
-  // Z=18 を含めるトグル。一般には公開していないため、ダウンロード画面の隠しボタンで出す(tiles.js)。
+  // Z=18 を含めるトグル(既定オフ)。
   // 「ダウンロード」ボタンを押したときの対象に Z=18 を加えるものなので、「〜をダウンロード」ではなく
   // 「も含める」とする(Z=14〜17 もあわせてダウンロードされることが分かるように)
   'download.includeDetail': { ja: '詳細な地図データ(z=18)も含める', en: 'Include Detailed Map Data (z=18)' },
@@ -614,10 +619,10 @@ const DICT = {
   'guide.downloadTitle': { ja: '地図データのダウンロード', en: 'Download Map Data' },
   'guide.downloadBody': {
     ja: '山に入る前に地図データを保存しておくと、電波が届かない場所でも地図を表示できます。\n' +
-        '保存するのはZ=14〜17で、サイズは約8.5MBです。\n' +
+        '保存するのは通常Z=14〜17(約8.5MB)で、Z=18も含められます。\n' +
         '「クリア」を押すと、ダウンロードした地図データをすべて消します。',
     en: 'Save the map data before heading into the mountains so the map works with no signal.\n' +
-        'Z=14-17 is saved, about 8.5 MB.\n' +
+        'Z=14-17 is saved by default (about 8.5 MB); Z=18 can be included.\n' +
         'Press "Clear" to delete all downloaded map data.'
   },
 
@@ -661,24 +666,13 @@ const DICT = {
         'The first time, you will be asked to allow access to your location. Please choose "Allow".'
   },
 
-  'guide.mapMenuTitle': { ja: 'メニュー(≡)と現在地の表示', en: 'The Menu (≡) and Your Location' },
+  // 表示設定パネル(≡)の案内は、パネルに並ぶ順(時刻 → 場所を検索 → ズームレベル・現在地 → 記録・写真)に置く
+  'guide.mapMenuTitle': { ja: 'メニュー(≡)と時刻の表示', en: 'The Menu (≡) and the Clock' },
   'guide.mapMenuBody': {
     ja: '右上のメニューボタン(≡)で表示設定パネルを開きます(地図をタップすると閉じます)。\n' +
-        '「時刻を表示」はメニューボタンの左に、「ズームレベルを表示」は画面の右下に出ます。\n' +
-        '「現在地点をマーカー表示」で現在地の青い丸を出し、「現在地点は中央に表示」で地図が現在地に追従します(地図を動かしても、5秒間操作しなければ現在地に戻ります)。いずれも初期設定はオンです。\n' +
-        '好きな場所を自由に見たいときは「現在地点は中央に表示」をオフにします。',
+        '「時刻を表示」をオンにすると、メニューボタンの左に現在の時刻が出ます(初期設定はオン)。',
     en: 'The menu button (≡) at the top right opens the display settings panel (tap the map to close it).\n' +
-        '"Show Clock" appears left of the menu button, "Show Zoom Level" at the bottom right.\n' +
-        '"Show Current Location Marker" shows your blue dot, and "Keep Current Location Centered" makes the map follow you (if you move the map, it returns to you after 5 seconds without touching it). All are on by default.\n' +
-        'Turn off "Keep Current Location Centered" to pan around freely.'
-  },
-
-  'guide.mapTrackTitle': { ja: '移動経路の記録と写真', en: 'Recording Your Track and Photos' },
-  'guide.mapTrackBody': {
-    ja: '「移動経路を記録」をオンにすると≡の左に▶が出ます。▶で記録を始め、■を続けて複数回タップするか、長押しして止めます。起動時画面でも続きます。\n' +
-        '「写真を撮影」をオンにするとカメラが出ます。読み込み・出力・クリアは経路(GPX)と写真(KMZ)で別々です。',
-    en: 'Turn on "Record Track" and ▶ appears left of ≡. Press ▶ to record; tap ■ several times in a row, or press and hold it, to stop. Recording continues on the start screen.\n' +
-        'Turn on "Take Photos" for the camera. Tracks (GPX) and photos (KMZ) each have their own Import, Export and Clear.'
+        '"Show Clock" shows the current time left of the menu button (on by default).'
   },
 
   'guide.mapExploreTitle': { ja: '場所を検索', en: 'Find Places' },
@@ -687,6 +681,22 @@ const DICT = {
         '選ぶと、その場所までの方角と直線距離を、現在地からの矢印で示します(「現在地点をマーカー表示」をオンにしておきます)。',
     en: 'Turn on "Find Places" and a magnifier button appears at the top. Press it and type part of a name (or an emergency point ID) to find emergency points, routes, spots and photos, nearest first.\n' +
         'Choose one and an arrow from your location shows the direction and straight-line distance (keep "Show Current Location Marker" on).'
+  },
+
+  'guide.mapLocationTitle': { ja: 'ズームレベルと現在地の表示', en: 'Zoom Level and Your Location' },
+  'guide.mapLocationBody': {
+    ja: '「ズームレベルを表示」で画面の右下にズームレベルを、「現在地点をマーカー表示」で現在地に青い丸を出します。\n' +
+        '「現在地点は中央に表示」で地図が現在地に追従します(動かしても5秒間操作しなければ戻ります)。自由に見たいときはオフにします。',
+    en: '"Show Zoom Level" shows the zoom level at the bottom right, and "Show Current Location Marker" shows your blue dot.\n' +
+        '"Keep Current Location Centered" makes the map follow you (it returns after 5 seconds without touching). Turn it off to pan freely.'
+  },
+
+  'guide.mapTrackTitle': { ja: '移動経路の記録と写真', en: 'Recording Your Track and Photos' },
+  'guide.mapTrackBody': {
+    ja: '「移動経路を記録」をオンにすると≡の左に▶が出ます。▶で記録を始め、■を続けて複数回タップするか、長押しして止めます。起動時画面でも続きます。\n' +
+        '「写真を撮影」をオンにするとカメラが出ます。読み込み・出力・クリアは経路(GPX)と写真(KMZ)で別々です。',
+    en: 'Turn on "Record Track" and ▶ appears left of ≡. Press ▶ to record; tap ■ several times in a row, or press and hold it, to stop. Recording continues on the start screen.\n' +
+        'Turn on "Take Photos" for the camera. Tracks (GPX) and photos (KMZ) each have their own Import, Export and Clear.'
   },
 
   'guide.mapFinishTitle': { ja: 'マーカーの設定と、画面の戻り方', en: 'Marker Settings and Going Back' },

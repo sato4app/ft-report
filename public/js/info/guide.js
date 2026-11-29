@@ -80,13 +80,26 @@ const GUIDE_STEPS = [
     view: 'map',
     targets: ['.leaflet-bottom.leaflet-right']
   },
+  // 表示設定パネル(≡)の項目は、パネルに並ぶ順(上から)に案内する
+  // (1ページの枠は1つなので、ページをまたいで順を崩すと、説明していない項目が枠に入る)
   {
     key: 'mapMenu',
     view: 'map',
     panel: true,
+    targets: ['[data-guide="mapMenuBtn"]', '[data-guide="panelClock"]']
+  },
+  {
+    // 場所を検索(名称で探した場所への案内)。トグルだけを指す(虫眼鏡のボタンはトグル ON のときだけ出るため)
+    key: 'mapExplore',
+    view: 'map',
+    panel: true,
+    targets: ['[data-guide="panelExplore"]']
+  },
+  {
+    key: 'mapLocation',
+    view: 'map',
+    panel: true,
     targets: [
-      '[data-guide="mapMenuBtn"]',
-      '[data-guide="panelClock"]',
       '[data-guide="panelZoomDisplay"]',
       '[data-guide="panelCurrentMarker"]',
       '[data-guide="panelCenterCurrent"]'
@@ -105,13 +118,6 @@ const GUIDE_STEPS = [
       '#photoStats',
       '[data-guide="panelPhotoActions"]'
     ]
-  },
-  {
-    // 場所を検索(名称で探した場所への案内)。トグルだけを指す(虫眼鏡のボタンはトグル ON のときだけ出るため)
-    key: 'mapExplore',
-    view: 'map',
-    panel: true,
-    targets: ['[data-guide="panelExplore"]']
   },
   {
     key: 'mapFinish',

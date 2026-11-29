@@ -123,19 +123,6 @@ export const APP_UPDATE_DOWNLOAD_TIMEOUT_MS = 90000;
 // 更新要求後に新しい Service Worker(ダウンロードの実行役)が現れるのを待つ上限。
 export const APP_UPDATE_WORKER_WAIT_MS = 5000;
 
-// 「詳細な地図データ(z=18)も含める」トグルを常に出して、だれでも Z=18 をダウンロードできるようにするか。
-// false の間(当面は一般には公開しない)はトグルを隠し、ダウンロード画面の説明文の上に重ねた
-// 隠しボタンを続けて DOWNLOAD_DETAIL_TAP_COUNT 回タップしたときだけ出す(tiles.js)。
-// 更新バナー(差分のみ更新 / すべて更新)の対象は、false の間は Z=14〜17 に限る。
-// 公開側(タイル一覧の z18_optional)はそのまま配信しているので、true にすれば全員に公開できる。
-// 隠しボタンは開発者用の一時措置。一般に公開するときは true にしたうえで隠しボタンを外す
-// (index.html の #downloadSecretTap と .download-intro、style.css の .download-secret-tap、
-//  tiles.js の onSecretTap と、下の DOWNLOAD_DETAIL_TAP_*)。
-export const DOWNLOAD_DETAIL_ENABLED = false;
-// 隠しボタンのタップ回数と、続けてのタップとみなす間隔[ms](前のタップからこの時間を超えたら数え直す)
-export const DOWNLOAD_DETAIL_TAP_COUNT = 5;
-export const DOWNLOAD_DETAIL_TAP_INTERVAL_MS = 1000;
-
 // ===== メッセージ履歴 =====
 export const MESSAGE_LOG_MAX = 100;
 
@@ -149,7 +136,7 @@ export const TRACK_BATTERY_NOTICE_SEC = 5;
 // 地図を自分で操作したら(触れる・ホイール)、操作を終えてからこの秒数のあいだは現在地へ寄せない。
 // 何も操作しないままこの秒数が経ったら現在地を中央へ寄せ、追従を再開する
 // (位置の更新のたびにすぐ引き戻すと、地図を動かして周りを見ることができないため)。
-// 使い方ガイドの文言(i18n.js の guide.mapMenuBody)にも秒数を書いているため、変えるときは合わせて直す。
+// 使い方ガイドの文言(i18n.js の guide.mapLocationBody)にも秒数を書いているため、変えるときは合わせて直す。
 export const FOLLOW_RESUME_IDLE_SEC = 5;
 
 // ===== 移動記録の停止(track-ui.js) =====
