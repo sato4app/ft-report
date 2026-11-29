@@ -9,7 +9,7 @@ import { FT_REPORT_TITLE_LINES } from './ft-report-data.js';
 
 const SETTINGS_KEY = 'ft-report.itemSettings';
 // 以前の版で発見報告が覚えていた「前回の値」(記入者・通報先・通報手段)。
-// 項目設定がまだ無い端末では、発見報告の初期値としてこの値を引き継ぐ
+// 項目設定がまだ無い端末では、発見報告・処理報告の初期値としてこの値を引き継ぐ
 const LEGACY_LAST_INPUTS_KEY = 'ft-report.found.lastInputs';
 
 // 報告の種類
@@ -117,17 +117,17 @@ function normalize(saved) {
   return settings;
 }
 
-// 報告の種類ごとの設定を読む(保存が無ければ初めの状態)
+// 報告の種類ごとの設定を読む(保存が無ければ初めの状態)。
+// 初めの状態は、発見報告・処理報告とも同じにする(2026-11-29 利用者の指示)
 export function loadItemSettings(reportType) {
   const all = readLocalJSON(SETTINGS_KEY);
   if (all && typeof all === 'object' && all[reportType]) return normalize(all[reportType]);
   const settings = defaultItemSettings();
-  // 項目設定を作る前の版で覚えていた前回の値を、発見報告の初期値として引き継ぐ
-  if (reportType === 'found') {
-    const last = readLocalJSON(LEGACY_LAST_INPUTS_KEY);
-    for (const key of ['writer', 'reportTo', 'reportMeans']) {
-      if (typeof last?.[key] === 'string' && last[key].trim()) settings[key].default = last[key].trim();
-    }
+  // 項目設定を作る前の版で覚えていた前回の値を、初期値として引き継ぐ
+  // (発見報告の値だが、初めの状態をそろえるため、処理報告にも同じように引き継ぐ)
+  const last = readLocalJSON(LEGACY_LAST_INPUTS_KEY);
+  for (const key of ['writer', 'reportTo', 'reportMeans']) {
+    if (typeof last?.[key] === 'string' && last[key].trim()) settings[key].default = last[key].trim();
   }
   return settings;
 }

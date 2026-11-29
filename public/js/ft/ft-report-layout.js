@@ -40,7 +40,7 @@ const JPEG_QUALITY = 0.85;
 const FONT_FAMILY = '"Hiragino Kaku Gothic ProN", "Hiragino Sans", "Meiryo UI", Meiryo, "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic", sans-serif';
 const FONT_PX = Math.round(10.5 * PT);    // 本文・欄の値
 const LABEL_PX = Math.round(10 * PT);     // 欄の名前
-const SMALL_PX = Math.round(9 * PT);      // 連絡の要否の「通報先」「行政」・ページ番号
+const SMALL_PX = Math.round(9 * PT);      // ページ番号など
 const TITLE_PX = Math.round(13 * PT);     // 見出し(タイトル・案件番号)
 const LINE_H = Math.round(FONT_PX * 1.45);
 
@@ -49,7 +49,6 @@ const COLOR_TEXT = '#111';
 const COLOR_LINE = '#222';
 const COLOR_LABEL_BG = '#eeece1';      // 欄の名前の地(様式の薄いベージュ)
 const COLOR_CASE_BG = '#00b050';       // 案件番号の枠(様式の番号の枠の緑)
-const COLOR_CONTACT_BG = '#d8e4bc';    // 連絡の要否の「通報先」「行政」の地
 
 // ===== 見出し =====
 // 案件番号の枠の幅は、案件番号の長さに合わせて広げる(最小は様式の番号の枠の幅。上限を超えたら字を小さくする)
@@ -82,7 +81,7 @@ const SPLIT_MIN_LINES = 2;
 // 連絡の要否(2 行。選んだ方を丸で囲むので、行を少し高くする)
 const CONTACT_LINE_H = Math.round(LINE_H * 1.4);
 const RING_PAD_X = 14;     // 丸の横の余白(字の左右)
-const OPTION_GAP = 12;     // 「通報先」と「要」「不要」の間
+const OPTION_GAP = 12;     // 「通報先：」と「要」「不要」の間
 
 // 右の段(写真 → 地図)
 const ITEM_GAP = 20;
@@ -368,29 +367,23 @@ function drawLeftRow(ctx, report, row) {
   });
 }
 
-// 連絡の要否: 「通報先　要　不要」「行政　要　不要」の 2 行。選んだ方を丸で囲む(様式と同じ)。
-// 欄の名前が「連絡の要否」なので、項目の名前(通報先へ連絡・行政への連絡)は短くして出す
+// 連絡の要否: 「通報先：　要　不要」「行政：　要　不要」の 2 行。選んだ方を丸で囲む(様式と同じ)。
+// 欄の名前が「連絡の要否」なので、項目の名前(通報先へ連絡・行政への連絡)は短くして出す。
+// 「通報先：」「行政：」はほかの欄の値と同じ字にする(2026-11-29 利用者の指示。以前は薄い緑の枠の中に出していた)。
+// 2 行の「要」「不要」は縦にそろえる
 function drawContact(ctx, report, row) {
-  const groups = [['通報先', report.contactReportTo], ['行政', report.contactGov]];
+  const groups = [['通報先：', report.contactReportTo], ['行政：', report.contactGov]];
   ctx.font = font(FONT_PX);
   const options = ['要', '不要'].map((text) => ({ text, w: ctx.measureText(text).width }));
-  const optionsW = options.reduce((s, o) => s + o.w + RING_PAD_X * 2 + OPTION_GAP, 0);
-  // 「通報先」「行政」の枠は同じ幅にする(字が入らなければ小さくする)
-  const px = fitFont(ctx, groups[0][0], TEXT_W - optionsW - 16, SMALL_PX);
-  const boxW = Math.max(...groups.map(([label]) => ctx.measureText(label).width)) + 16;
-  const boxH = CONTACT_LINE_H - 14;
+  const labelW = Math.max(...groups.map(([label]) => ctx.measureText(label).width));
+  ctx.fillStyle = COLOR_TEXT;
   groups.forEach(([label, value], i) => {
     const mid = row.y + CELL_PAD_Y + CONTACT_LINE_H * (i + 0.5);
     let x = VALUE_X + CELL_PAD_X;
-    ctx.fillStyle = COLOR_CONTACT_BG;
-    ctx.fillRect(x, mid - boxH / 2, boxW, boxH);
-    ctx.strokeRect(x, mid - boxH / 2, boxW, boxH);
-    ctx.font = font(px);
-    ctx.fillStyle = COLOR_TEXT;
+    ctx.textAlign = 'left';
+    ctx.fillText(label, x, mid);
     ctx.textAlign = 'center';
-    ctx.fillText(label, x + boxW / 2, mid);
-    ctx.font = font(FONT_PX);
-    x += boxW + OPTION_GAP;
+    x += labelW + OPTION_GAP;
     for (const opt of options) {
       const cx = x + RING_PAD_X + opt.w / 2;
       ctx.fillText(opt.text, cx, mid);
