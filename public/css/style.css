@@ -851,7 +851,7 @@ body.view-state-map .leaflet-control-container {
   color: #1742c4;
 }
 
-/* メニューボタン(≡)の左に並ぶ上部操作群(時刻表示・記録開始/停止トグル)。
+/* メニューボタン(≡)の左に並ぶ上部操作群(右から 虫眼鏡・記録開始/停止トグル・カメラ・時刻表示)。
    右端をメニューボタンの左 0.5rem に固定し、内容は右詰めの横並び。
    表示中の要素だけが右詰めでメニューに隣接し、非表示分の隙間はできない。 */
 .map-top-actions {
@@ -937,7 +937,7 @@ body.view-state-map .leaflet-control-container {
   color: #1f2937;
 }
 
-/* 虫眼鏡のボタン(場所を検索): カメラボタンの左。btn-float の display 指定が hidden 属性より
+/* 虫眼鏡のボタン(場所を検索): メニューボタン(≡)のすぐ左。btn-float の display 指定が hidden 属性より
    強いため、明示的に非表示にする。開いている間(is-active)は色を塗り、押した状態だと分かるようにする */
 #btnExplore[hidden] {
   display: none;

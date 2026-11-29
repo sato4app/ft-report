@@ -88,16 +88,11 @@
   <section class="view view-map" id="viewMap" hidden>
     <button type="button" class="btn-float btn-menu-float" id="btnMapLayers" data-guide="mapMenuBtn" aria-label="表示設定" data-i18n-aria="map.ariaLayers">≡</button>
     <!-- メニューボタン(≡)の左に並べる上部操作群。右詰めで、右から順に
-         記録開始/停止ボタン → カメラボタン → 虫眼鏡のボタン → 時刻表示。各要素は個別に hidden を切り替え、
+         虫眼鏡のボタン → 記録開始/停止ボタン → カメラボタン → 時刻表示。各要素は個別に hidden を切り替え、
          表示中のものだけがメニューボタンに隣接する(非表示分の隙間はできない)。 -->
     <div class="map-top-actions" id="mapTopActions">
       <!-- 時刻表示: 「時刻を表示」トグル ON のときのみ表示 -->
       <div class="map-clock" id="mapClock" hidden role="status" aria-live="off"></div>
-      <!-- 虫眼鏡のボタン(場所を検索)。「場所を検索」ON のとき表示する。押すたびに入力欄と検索結果を開く・閉じる
-           (place-search.js。開いている間は aria-pressed="true" と is-active) -->
-      <button type="button" class="btn-float btn-track-action btn-explore" id="btnExplore" aria-label="場所を検索" title="場所を検索" aria-pressed="false" data-i18n-aria="explore.title" data-i18n-title="explore.title" hidden>
-        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.4 15.4l5.6 5.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
-      </button>
       <!-- カメラボタン(写真を撮る)。「写真を撮影」ON のとき表示する(移動経路の記録とは無関係)。
            アプリ内カメラ(getUserMedia)が使えない端末では出さない -->
       <button type="button" class="btn-float btn-track-action btn-track-camera" id="btnPhotoCamera" aria-label="写真を撮る" title="写真を撮る" data-i18n-aria="photo.take" data-i18n-title="photo.take" hidden>
@@ -115,6 +110,12 @@
         <svg class="icon-track-stop" viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" focusable="false">
           <rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/>
         </svg>
+      </button>
+      <!-- 虫眼鏡のボタン(場所を検索)。「場所を検索」ON のとき表示する。押すたびに入力欄と検索結果を開く・閉じる
+           (place-search.js。開いている間は aria-pressed="true" と is-active)。
+           メニューボタン(≡)のすぐ左(上部操作群の右端)に置く -->
+      <button type="button" class="btn-float btn-track-action btn-explore" id="btnExplore" aria-label="場所を検索" title="場所を検索" aria-pressed="false" data-i18n-aria="explore.title" data-i18n-title="explore.title" hidden>
+        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="M15.4 15.4l5.6 5.6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>
       </button>
     </div>
     <!-- 場所を検索(place-search.js。仕様は docs/funcspec-202611.md の 4.12)。
