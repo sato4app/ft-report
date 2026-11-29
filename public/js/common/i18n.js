@@ -677,9 +677,9 @@ const DICT = {
 
   'guide.mapExploreTitle': { ja: '場所を検索', en: 'Find Places' },
   'guide.mapExploreBody': {
-    ja: '「場所を検索」をオンにすると、画面上部に虫眼鏡のボタンが出ます。押して名称の一部(緊急ポイントは ID も)を入力すると、緊急ポイント・ルート・スポット・写真から探し、近い順に並べます。\n' +
+    ja: '「場所を検索」がオン(初期設定)のとき、画面上部に虫眼鏡のボタンが出ます。押して名称の一部(緊急ポイントは ID も)を入力すると、緊急ポイント・ルート・スポット・写真から探し、近い順に並べます。\n' +
         '選ぶと、その場所までの方角と直線距離を、現在地からの矢印で示します(「現在地点をマーカー表示」をオンにしておきます)。',
-    en: 'Turn on "Find Places" and a magnifier button appears at the top. Press it and type part of a name (or an emergency point ID) to find emergency points, routes, spots and photos, nearest first.\n' +
+    en: 'While "Find Places" is on (the default), a magnifier button appears at the top. Press it and type part of a name (or an emergency point ID) to find emergency points, routes, spots and photos, nearest first.\n' +
         'Choose one and an arrow from your location shows the direction and straight-line distance (keep "Show Current Location Marker" on).'
   },
 

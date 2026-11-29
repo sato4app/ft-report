@@ -26,8 +26,8 @@ export const TRACK_UNEXPORTED_KEY = 'minoh-hiking.track-unexported';
 // ガイドの内容を変えても、キー名は変えないこと(変えると、アプリを更新した全端末で
 // 再び自動表示される。自動表示は初回の1度だけで、更新では出さない決まり)。
 export const GUIDE_SEEN_KEY = 'minoh-hiking.guide-seen';
-// マップのメニュー(表示設定パネル)のトグルの状態。{ <トグルの id>: true/false } の JSON。
-// 保存が無い・読めないトグルは HTML の初期値で始める。
+// マップのメニュー(表示設定パネル)のトグルの状態。{ <トグルの id>: true/false, _rev: 保存値の段階 } の JSON。
+// 保存が無い・読めないトグルは HTML の初期値で始める(_rev は初期値の変更の反映に使う。map/layer-panel.js)。
 export const MAP_TOGGLES_KEY = 'minoh-hiking.map-toggles';
 // 場所を検索で選んだ場所の履歴(新しい順・5 件まで。place-search.js)。各要素は
 // { key, kind, id, name, englishName, latlngs: [[lat, lng], ...], photoId } の JSON(選んだときの写し)

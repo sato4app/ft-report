@@ -28,8 +28,20 @@ export function mapToggleInputs() {
   return panel ? panel.querySelectorAll('input[type="checkbox"][id]') : [];
 }
 
+// トグルの初期値の変更。トグルはまとめて保存するため、どれか1つでも切り替えた端末には、触っていない
+// トグルの値も保存されている。初期値を変えてもその端末には反映されないため、変更より前の保存
+// (保存値の段階 REV_FIELD が rev より小さい)にだけ、新しい初期値を1回だけ当てる。
+// 当てた後にトグルを切り替えると、今の段階を付けて保存し直すため、以降は利用者の選んだ値を戻す。
+// 初期値を変えるときは、rev を1つ増やした行を足す。
+const REV_FIELD = '_rev';
+const DEFAULT_CHANGES = [
+  // 2026-11-29: 「場所を検索」の初期値をオンにした
+  { rev: 1, id: 'toggleExplore', value: true }
+];
+const MAP_TOGGLES_REV = Math.max(0, ...DEFAULT_CHANGES.map((c) => c.rev));
+
 export function saveMapToggles() {
-  const states = {};
+  const states = { [REV_FIELD]: MAP_TOGGLES_REV };
   for (const input of mapToggleInputs()) states[input.id] = input.checked;
   writeLocalJSON(MAP_TOGGLES_KEY, states);
 }
@@ -39,6 +51,10 @@ export function saveMapToggles() {
 export function restoreMapToggles() {
   const states = readLocalJSON(MAP_TOGGLES_KEY);
   if (!states || typeof states !== 'object') return;
+  const savedRev = Number(states[REV_FIELD]) || 0;
+  for (const change of DEFAULT_CHANGES) {
+    if (change.rev > savedRev) states[change.id] = change.value;
+  }
   for (const input of mapToggleInputs()) {
     if (typeof states[input.id] === 'boolean') input.checked = states[input.id];
   }
