@@ -7,7 +7,9 @@
 // 入口は表示設定パネル(≡)の「場所を検索」トグルで、ON のとき上部に出す虫眼鏡のボタン(#btnExplore)。
 // openExplore() は、どの画面から呼んでも地図画面に切り替えてから開く(ft-report は起動時画面のボタンから呼ぶ)。
 // 更新版の確認は openExplore() の中ではしない(呼ぶ側のボタンが行う)。
-// 現在地は geolocation.js の監視を受け取る(ここでは監視しない。addLocationListener)。
+// 現在地は geolocation.js の監視を受け取る(ここでは監視しない。addLocationListener)。地図に現在地マーカーが
+// 出ていれば、その位置を使う。現在地が分からないときは 1 回だけ取り直しを頼み(requestLocationFix)、
+// EXPLORE_LOCATE_TIMEOUT_SEC 秒で届かなければ待つのをやめて、取得できなかったと出す。
 // 端末に保存するのは、選んだ場所の履歴(新しい順に 5 件まで。結果の下に出す)だけ。入力した文字・案内の相手は
 // 覚えない。地図データ・写真は変えない。
 // id・class・i18n のキー・export する関数の名前は、2026.99 からの呼び名 explore を使う
@@ -16,11 +18,12 @@ import * as L from 'leaflet';
 import { getMap } from './map.js';
 import { getSearchablePlaces } from './map-overlays.js';
 import {
-  addLocationListener, getFreshLatLng, isCurrentMarkerVisible, isLocationUnavailable
+  addLocationListener, getFreshLatLng, getCurrentMarkerLatLng, requestLocationFix,
+  isCurrentMarkerVisible, isLocationUnavailable
 } from './geolocation.js';
 import { closeLayerPanel } from './layer-panel.js';
 import { getPhotos, getPhoto, getPhotoThumbUrl, addPhotosRemovedListener } from '../photo/photos.js';
-import { EXPLORE_HISTORY_KEY } from '../common/config.js';
+import { EXPLORE_HISTORY_KEY, EXPLORE_LOCATE_TIMEOUT_SEC } from '../common/config.js';
 import { t, pickLang } from '../common/i18n.js';
 import { showToast } from '../common/messages.js';
 import { readLocalJSON, writeLocalJSON } from '../common/storage.js';
@@ -172,6 +175,8 @@ export function openExplore() {
     arrived: false,         // 案内している場所について「近くに着きました」を知らせたか
     collapsed: false,       // 枠を狭めているか(開いたときは広げた状態)
     fix: currentFix(),      // 現在地 [lat, lng](分からないときは null)
+    locateSeq: 0,           // 取り直し(startLocating)の通し番号。古い取り直しの結果を捨てるのに使う
+    locateFailed: false,    // 取り直しが時間切れ・失敗し、まだ現在地が分からない(→ locationMessage)
     arrow: null,            // 矢印 { renderer, casing, line, to }
     arrowDefs: null,        // 矢じりの SVG(defs)
     thumbObserver: null,
@@ -186,6 +191,7 @@ export function openExplore() {
   setCollapsed(false);
   renderGuide();
   updateExploreButton();
+  startLocating();
   // 押した操作の続きでフォーカスを入れると、スマホでもキーボードが開く
   el.input.focus();
   return true;
@@ -619,7 +625,7 @@ function renderGuide() {
 function locationMessage() {
   if (!isCurrentMarkerVisible()) return t('explore.markerOff');
   if (isLocationUnavailable()) return t('explore.unknown');
-  if (!ex.fix) return t('explore.waiting');
+  if (!ex.fix) return t(ex.locateFailed ? 'explore.notFound' : 'explore.waiting');
   return '';
 }
 
@@ -643,16 +649,35 @@ function formatDistance(meters) {
 // ===== 現在地 =====
 // 使える現在地。「現在地点をマーカー表示」が OFF のとき・位置情報を使えないときは null
 // (OFF の間は、移動経路の記録などで位置が届いていても使わない)。
-// 直近の位置は、新しい(30 秒以内。geolocation.js の LAST_FIX_MAX_AGE_MS)ときだけ使う。
-// 立ち止まっていると次の位置がなかなか届かないため、ON に戻したときはこれですぐに出す
+// 直近の位置が新しい(30 秒以内。geolocation.js の LAST_FIX_MAX_AGE_MS)ときはそれを、
+// 古くても地図に現在地マーカーを出していればその位置を使う(立ち止まっていると次の位置がなかなか
+// 届かないため。マーカーが出ている間は監視が続いており、地図に見えている位置と食い違わない)
 function currentFix() {
   if (!isCurrentMarkerVisible() || isLocationUnavailable()) return null;
-  return getFreshLatLng();
+  return getFreshLatLng() || getCurrentMarkerLatLng();
+}
+
+// 位置を 1 回取り直す(開いたとき・「現在地点をマーカー表示」を ON に戻して現在地が分からないとき)。
+// 新しい位置(30 秒以内)があれば取り直さない。マーカーの位置を使っている間も、新しい位置を取りに行く。
+// EXPLORE_LOCATE_TIMEOUT_SEC 秒のうちに届かず、まだ現在地が分からなければ「現在地を調べています…」をやめ、
+// 取得できなかったと出す(監視は続くので、その後に位置が届けば onLocationEvent で使う)
+function startLocating() {
+  if (!ex || !isCurrentMarkerVisible() || isLocationUnavailable() || getFreshLatLng()) return;
+  const session = ex;
+  const seq = ++session.locateSeq;
+  session.locateFailed = false;
+  requestLocationFix(EXPLORE_LOCATE_TIMEOUT_SEC * 1000).then(() => {
+    // 閉じた・開き直した・取り直しをやり直したときは何もしない。
+    // 位置が届いていれば、onLocationEvent で反映済み
+    if (ex !== session || seq !== session.locateSeq || session.fix) return;
+    session.fix = currentFix();
+    if (!session.fix) session.locateFailed = true;
+    refreshForLocation();
+  });
 }
 
 // geolocation.js からの知らせ。位置が届いたら使い、状態が変わったら(トグルの切替・位置情報を使えない)
-// 現在地を見直す。一時的に位置が取れないときは知らせが来ない(それまでの位置を使い続け、次の位置を待つ)。
-// 結果の並びは、初めて現在地が分かったときに一度だけ近い順にする(歩いても並べ直さない。距離は出し直す)
+// 現在地を見直す。一時的に位置が取れないときは知らせが来ない(それまでの位置を使い続け、次の位置を待つ)
 function onLocationEvent(event) {
   if (!ex) return;
   if (event.type === 'fix') {
@@ -661,8 +686,17 @@ function onLocationEvent(event) {
   } else if (!isCurrentMarkerVisible() || isLocationUnavailable()) {
     ex.fix = null;
   } else if (!ex.fix) {
-    ex.fix = getFreshLatLng();
+    ex.fix = currentFix();
+    // まだ分からなければ取り直す(「現在地点をマーカー表示」を ON に戻したときなど)
+    if (!ex.fix) startLocating();
   }
+  refreshForLocation();
+}
+
+// 現在地が変わった・分かった・分からなくなったときに、一覧の距離と案内を出し直す。
+// 結果の並びは、初めて現在地が分かったときに一度だけ近い順にする(歩いても並べ直さない。距離は出し直す)
+function refreshForLocation() {
+  if (ex.fix) ex.locateFailed = false;
   if (ex.fix && !ex.sorted && ex.matches.length > 0) {
     orderResults();
     for (const item of ex.history) measure(item);

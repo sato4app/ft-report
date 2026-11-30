@@ -387,6 +387,8 @@ const DICT = {
     en: '"Show Current Location Marker" is off, so your location is not being updated. Turn it on in the ≡ menu to see the direction and distance.'
   },
   'explore.waiting': { ja: '現在地を調べています…', en: 'Finding your location…' },
+  // 現在地を取り直しても、待ち時間(config.js の EXPLORE_LOCATE_TIMEOUT_SEC)のうちに届かなかった
+  'explore.notFound': { ja: '現在地を取得できませんでした。', en: 'Could not get your location.' },
   'explore.unknown': { ja: '現在地が分かりません。', en: 'Your location is not available.' },
   // 方角と距離。直線距離だと分かる書き方にする(道に沿った距離ではない)。
   // 幅 320px の画面でも1行に収まるよう、英語の方位は略号(N・NE…)にする。
