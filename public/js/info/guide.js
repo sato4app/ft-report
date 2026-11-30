@@ -74,11 +74,17 @@ const GUIDE_STEPS = [
     targets: []
   },
   {
-    // 地図の右下(縮尺・ズームレベル・ズーム・現在地点表示ボタン)。
+    // 地図の右下(縮尺・ズームレベル・ズーム・現在地点表示ボタン・虫眼鏡のボタン)。
     // Leaflet が組み立てる部分のため、data-guide ではなく Leaflet のクラス名で指す
     key: 'mapControls',
     view: 'map',
     targets: ['.leaflet-bottom.leaflet-right']
+  },
+  {
+    // 場所を検索(名称で探した場所への案内)。入口の虫眼鏡のボタン(右下・現在地点表示ボタンの上。map.js)を指す
+    key: 'mapExplore',
+    view: 'map',
+    targets: ['.leaflet-right .explore-toggle']
   },
   // 表示設定パネル(≡)の項目は、パネルに並ぶ順(上から)に案内する
   // (1ページの枠は1つなので、ページをまたいで順を崩すと、説明していない項目が枠に入る)
@@ -87,13 +93,6 @@ const GUIDE_STEPS = [
     view: 'map',
     panel: true,
     targets: ['[data-guide="mapMenuBtn"]', '[data-guide="panelClock"]']
-  },
-  {
-    // 場所を検索(名称で探した場所への案内)。トグルだけを指す(虫眼鏡のボタンはトグル ON のときだけ出るため)
-    key: 'mapExplore',
-    view: 'map',
-    panel: true,
-    targets: ['[data-guide="panelExplore"]']
   },
   {
     key: 'mapLocation',

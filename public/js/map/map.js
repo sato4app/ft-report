@@ -1,6 +1,7 @@
 // Leaflet 地図モジュール
 // - 地図の初期化と共有インスタンスの提供(getMap)
-// - 地図の右下のボタン類(現在地点表示ボタン。ズームレベルとスライドバーは zoom-control.js)
+// - 地図の右下のボタン類(現在地点表示ボタンと、その上の場所を検索の虫眼鏡のボタン。
+//   ズームレベルとスライドバーは zoom-control.js)
 // - 利用者による地図の操作の検知(現在地への追従を一時的に止める・場所を検索の矢印を太く戻すため)
 // 地図に重ねる表示は map-overlays.js、マーカーの図形は marker-icons.js、
 // 1本指ズームは one-finger-zoom.js、詳細な地図データ(z18)を使うかの切り替えは detail-tiles.js が担う。
@@ -74,13 +75,15 @@ export function initMap(containerId) {
   watchDetailTiles(tileLayer);
   tileLayer.addTo(map);
 
-  // 右下に下から: 国土地理院クレジット → 縮尺 → ズームレベル → ズーム(＋/−) → 現在地点表示ボタン。
-  // bottomright は後から追加したものほど上に積まれるため、下から順に追加する。
+  // 右下に下から: 国土地理院クレジット → 縮尺 → ズームレベル → ズーム(＋/−) → 現在地点表示ボタン
+  // → 虫眼鏡のボタン(場所を検索)。bottomright は後から追加したものほど上に積まれるため、下から順に追加する。
+  // 地図の右下のボタン類は、ハイキングマップ画面でだけ出る(style.css の .leaflet-control-container)
   L.control.attribution({ position: 'bottomright' }).addTo(map);
   L.control.scale({ position: 'bottomright', metric: true, imperial: false, maxWidth: 150 }).addTo(map);
   addZoomControl(map);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   new CurrentMarkerControl({ position: 'bottomright' }).addTo(map);
+  new ExploreControl({ position: 'bottomright' }).addTo(map);
 
   mapInstance = map;
   return map;
@@ -229,6 +232,53 @@ export function setCurrentMarkerButtonState(on) {
   link.title = label;
   link.setAttribute('aria-label', label);
   link.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+
+// ===== 虫眼鏡のボタン(場所を検索。現在地点表示ボタンの上) =====
+// ハイキングマップ画面では常に出す。このモジュールはボタンの見た目だけを持ち、開く・閉じるは
+// place-search.js が行う(押されたら handler を呼び、開いている間は setExploreButtonState(true) で押した状態にしてもらう)。
+// 大きさ・枠は現在地点表示ボタンと同じ leaflet-bar に任せる
+let exploreButtonEl = null;
+let exploreButtonHandler = null;
+
+const EXPLORE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">' +
+  '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.6"/>' +
+  '<path d="M15.4 15.4l5.6 5.6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>';
+
+const ExploreControl = L.Control.extend({
+  onAdd() {
+    const div = L.DomUtil.create('div', 'leaflet-bar explore-toggle');
+    const link = L.DomUtil.create('a', '', div);
+    link.href = '#';
+    link.setAttribute('role', 'button');
+    link.innerHTML = EXPLORE_ICON;
+    // 地図のドラッグ・クリックに拾われないようにする
+    L.DomEvent.disableClickPropagation(div);
+    L.DomEvent.on(link, 'click', (ev) => {
+      L.DomEvent.stop(ev);
+      exploreButtonHandler?.();
+    });
+    exploreButtonEl = div;
+    setExploreButtonState(false);
+    return div;
+  }
+});
+
+// ボタンが押されたときに呼ぶ処理を登録する(place-search.js から)
+export function setExploreButtonHandler(fn) {
+  exploreButtonHandler = fn;
+}
+
+// ボタンの見た目を、場所を検索を開いているか(active)に合わせる。開いている間は地を塗って押した状態にする
+export function setExploreButtonState(active) {
+  if (!exploreButtonEl) return;
+  exploreButtonEl.classList.toggle('is-active', !!active);
+  const link = exploreButtonEl.querySelector('a');
+  if (!link) return;
+  const label = t('explore.title');
+  link.title = label;
+  link.setAttribute('aria-label', label);
+  link.setAttribute('aria-pressed', active ? 'true' : 'false');
 }
 
 // ===== 地図の大きさ =====

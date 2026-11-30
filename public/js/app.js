@@ -1,6 +1,6 @@
 // アプリのエントリポイント
 // - 起動処理(各機能モジュールの初期化と、起動時の復元)
-// - SPA ビュー切替(home / map)と、マップ画面の上部の表示(メニューボタン・時刻)
+// - SPA ビュー切替(home / map)と、マップ画面の右上の表示(メニューボタン・時刻)
 // - 起動時画面のボタン(更新版の確認・QRコード)と、アプリ更新の再読み込みをまたいだ画面の保持
 //
 // 機能別の実装は js/ 配下のフォルダに分けている(ファイルを足したら service-worker.js の
@@ -144,7 +144,7 @@ async function init() {
   // マップのメニューのトグルを前回の状態に戻す。
   // 各トグルの反映は以降の初期化・マップ画面への切替が checked を読んで行うため、最初に行う
   initStep('restoreMapToggles', restoreMapToggles);
-  // ページの拡大・ずれでマップ画面の上部ボタンが画面外へ出ないようにする
+  // ページの拡大・ずれでマップ画面の右上のボタンが画面外へ出ないようにする
   initStep('guardPageViewport', guardPageViewport);
   // 文字を入力した後、iPhone を振ると出る「取り消す - 入力」を出さないようにする
   initStep('watchTypingUndoHistory', watchTypingUndoHistory);
@@ -338,7 +338,7 @@ function bindEvents() {
   bindTrackEvents();
   bindPhotoEvents();
   bindPhotoViewEvents();
-  // 場所を検索のトグルと虫眼鏡のボタン。どの画面から開いてもハイキングマップ画面に切り替えるため、
+  // 場所を検索(右下の虫眼鏡のボタン)。どの画面から開いてもハイキングマップ画面に切り替えるため、
   // その操作だけを関数で渡す(place-search.js から app.js を import すると相互参照になる)
   bindExploreEvents({ showMapView: () => showView('map') });
   // 表示設定パネルのトグルは切り替えるたびに保存する(次回起動時に restoreMapToggles で戻す)。

@@ -4,7 +4,7 @@
 // 結果を押すと、その場所まで、現在地からの矢印と方角・距離で案内する
 // (ウインドウの枠を狭め、見出しの下に選んだ場所と方角・距離を出す。約 30m 以内に入ったら「近くに着きました」と知らせる)。
 // ウインドウの見出しには、枠を広げる(V)・狭める(^)ボタンと、閉じるボタン(×。現在地からの矢印も消す)を置く。
-// 入口は表示設定パネル(≡)の「場所を検索」トグルで、ON のとき上部に出す虫眼鏡のボタン(#btnExplore)。
+// 入口は、ハイキングマップ画面の右下(現在地点表示ボタンの上)に常に出す虫眼鏡のボタン(ボタン自体は map.js)。
 // openExplore() は、どの画面から呼んでも地図画面に切り替えてから開く(ft-report は起動時画面のボタンから呼ぶ)。
 // 更新版の確認は openExplore() の中ではしない(呼ぶ側のボタンが行う)。
 // 現在地は geolocation.js の監視を受け取る(ここでは監視しない。addLocationListener)。地図に現在地マーカーが
@@ -15,7 +15,10 @@
 // id・class・i18n のキー・export する関数の名前は、2026.99 からの呼び名 explore を使う
 // (2026.99 は写真の一覧として photo/photo-explore.js に置いた。2026.100 で検索に改め、ここへ移した)。
 import * as L from 'leaflet';
-import { getMap, addMapInteractionStartListener, msSinceMapInteraction } from './map.js';
+import {
+  getMap, addMapInteractionStartListener, msSinceMapInteraction,
+  setExploreButtonHandler, setExploreButtonState
+} from './map.js';
 import { getSearchablePlaces } from './map-overlays.js';
 import {
   addLocationListener, getFreshLatLng, getCurrentMarkerLatLng, requestLocationFix,
@@ -71,9 +74,6 @@ const KIND_KEYS = {
 };
 
 const el = {
-  // 表示設定パネルの「場所を検索」と、ON のとき上部に出す虫眼鏡のボタン
-  toggle: document.getElementById('toggleExplore'),
-  button: document.getElementById('btnExplore'),
   // 場所を検索のウインドウ。見出しに、枠を広げる・狭めるボタンと閉じるボタン(×)
   panel: document.getElementById('explorePanel'),
   btnSize: document.getElementById('btnExploreSize'),
@@ -102,13 +102,8 @@ let ex = null;             // 場所を検索の状態(開いていないとき�
 export function bindExploreEvents({ showMapView }) {
   hooks = { showMapView };
   if (el.input) el.input.placeholder = t('explore.placeholder');
-  // 場所を検索: ON で虫眼鏡のボタンを出す。OFF にしたら、開いていれば閉じる
-  on(el.toggle, 'change', (e) => {
-    if (!e.target.checked) closeExplore();
-    updateExploreButton();
-  });
-  // 虫眼鏡のボタン: 押すたびに開く・閉じる(閉じるのは × と同じ)
-  on(el.button, 'click', () => {
+  // 虫眼鏡のボタン(右下): 押すたびに開く・閉じる(閉じるのは × と同じ)
+  setExploreButtonHandler(() => {
     if (ex) closeExplore();
     else openExplore();
   });
@@ -145,21 +140,18 @@ export function bindExploreEvents({ showMapView }) {
   addMapInteractionStartListener(wakeArrow);
 }
 
-// 画面に合わせて虫眼鏡のボタンを出し分ける(app.js の showView から)。
-// ハイキングマップ表示では「場所を検索」トグルに従い、起動時画面では隠す。
-// ハイキングマップ画面を離れたら、場所を検索を終える(× と同じ)
+// 画面が切り替わったときに呼ぶ(app.js の showView から)。
+// ハイキングマップ画面を離れたら、場所を検索を終える(× と同じ)。
+// 虫眼鏡のボタンは地図の右下のボタン類の 1 つで、ハイキングマップ画面でだけ出る(出し分けは style.css)
 export function applyExploreControlsForView(isMapView) {
   mapViewShown = isMapView;
   if (!isMapView) closeExplore();
   updateExploreButton();
 }
 
-// 虫眼鏡のボタン: 「場所を検索」ON のときだけ出す。開いている間は押した状態にする
+// 虫眼鏡のボタン: 開いている間は押した状態にする
 function updateExploreButton() {
-  if (!el.button) return;
-  el.button.hidden = !(mapViewShown && el.toggle?.checked);
-  el.button.classList.toggle('is-active', !!ex);
-  el.button.setAttribute('aria-pressed', String(!!ex));
+  setExploreButtonState(!!ex);
 }
 
 // ===== 開く・閉じる =====

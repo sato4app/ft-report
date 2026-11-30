@@ -19,7 +19,7 @@ import { logHistory, showToast, showToastAfterCurrent, notify, notifyError } fro
 import { readLocal, writeLocal } from '../common/storage.js';
 import { formatLocalDate } from '../common/utils.js';
 import { on, blurActiveElement, closeModal, setModalHooks } from '../common/ui.js';
-import { closeLayerPanel, setToggleStatus, buildStatPair } from '../map/layer-panel.js';
+import { closeLayerPanel, setToggleStatus, buildStatPair, noteButtonShownFromPanel } from '../map/layer-panel.js';
 import {
   defaultExportName, writeExportSeq, openExportNameModal, readExportName, downloadBlob
 } from '../common/file-export.js';
@@ -58,6 +58,9 @@ export function bindPhotoEvents() {
     const isOn = e.target.checked;
     if (isOn) writeShootConfirmedDate(null);
     updatePhotoButtonState(isOn);
+    // カメラボタンは ≡ の下に出てパネルに隠れるため、パネルを閉じたときに一瞬目立たせる
+    // (アプリ内カメラが使えずボタンを出さない端末では何もしない)
+    if (isOn) noteButtonShownFromPanel(el.btnPhotoCamera);
     updatePhotoPanel();
   });
 
