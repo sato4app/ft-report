@@ -1,7 +1,7 @@
 // Leaflet 地図モジュール
 // - 地図の初期化と共有インスタンスの提供(getMap)
 // - 地図の右下のボタン類(現在地点表示ボタン。ズームレベルとスライドバーは zoom-control.js)
-// - 利用者による地図の操作の検知(現在地への追従を一時的に止めるため)
+// - 利用者による地図の操作の検知(現在地への追従を一時的に止める・場所を検索の矢印を太く戻すため)
 // 地図に重ねる表示は map-overlays.js、マーカーの図形は marker-icons.js、
 // 1本指ズームは one-finger-zoom.js、詳細な地図データ(z18)を使うかの切り替えは detail-tiles.js が担う。
 // ズームレベルは ZOOM_SNAP(0.1)刻み(＋/−ボタンは 1 ずつ)。
@@ -133,6 +133,25 @@ export function setOnMapInteractionEnd(fn) {
   onUserInteractionEnd = fn;
 }
 
+// 地図の操作を始めたとき(触れた・ホイールを回した。ホイールは回すたび)に呼ぶ処理を登録する
+// (何個でも。登録を外す関数を返す。場所を検索の矢印を太く戻すのに使う)。
+// 追従など、プログラムで地図を動かしたときは呼ばない(地図の上のボタンを押したときは、触れたので呼ぶ)
+const interactionStartListeners = new Set();
+export function addMapInteractionStartListener(fn) {
+  interactionStartListeners.add(fn);
+  return () => interactionStartListeners.delete(fn);
+}
+
+function notifyInteractionStart() {
+  for (const fn of [...interactionStartListeners]) {
+    try {
+      fn();
+    } catch (err) {
+      console.error('[map] 地図の操作の受け手の処理で問題が発生しました:', err);
+    }
+  }
+}
+
 function watchUserInteraction(map) {
   const container = map.getContainer();
   const mark = () => { lastUserInteractionMs = Date.now(); };
@@ -140,6 +159,7 @@ function watchUserInteraction(map) {
   container.addEventListener('pointerdown', (e) => {
     activePointers.add(e.pointerId);
     mark();
+    notifyInteractionStart();
   }, opts);
   container.addEventListener('pointermove', (e) => {
     if (activePointers.has(e.pointerId)) mark();
@@ -154,6 +174,7 @@ function watchUserInteraction(map) {
   window.addEventListener('pointercancel', release, opts);
   container.addEventListener('wheel', () => {
     mark();
+    notifyInteractionStart();
     onUserInteractionEnd?.();
   }, opts);
   // 画面が隠れたら、触れている指の記録を捨てる(離した知らせが来ないことがあるため)

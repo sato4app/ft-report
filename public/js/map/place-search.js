@@ -15,7 +15,7 @@
 // id・class・i18n のキー・export する関数の名前は、2026.99 からの呼び名 explore を使う
 // (2026.99 は写真の一覧として photo/photo-explore.js に置いた。2026.100 で検索に改め、ここへ移した)。
 import * as L from 'leaflet';
-import { getMap } from './map.js';
+import { getMap, addMapInteractionStartListener, msSinceMapInteraction } from './map.js';
 import { getSearchablePlaces } from './map-overlays.js';
 import {
   addLocationListener, getFreshLatLng, getCurrentMarkerLatLng, requestLocationFix,
@@ -23,7 +23,7 @@ import {
 } from './geolocation.js';
 import { closeLayerPanel } from './layer-panel.js';
 import { getPhotos, getPhoto, getPhotoThumbUrl, addPhotosRemovedListener } from '../photo/photos.js';
-import { EXPLORE_HISTORY_KEY, EXPLORE_LOCATE_TIMEOUT_SEC } from '../common/config.js';
+import { EXPLORE_HISTORY_KEY, EXPLORE_LOCATE_TIMEOUT_SEC, EXPLORE_ARROW_THIN_SEC } from '../common/config.js';
 import { t, pickLang } from '../common/i18n.js';
 import { showToast } from '../common/messages.js';
 import { readLocalJSON, writeLocalJSON } from '../common/storage.js';
@@ -51,6 +51,15 @@ const ARROW_HEAD_LEN = 20;
 const ARROW_HEAD_GAP = 18;
 const ARROW_HEAD_ID = 'exploreArrowHead';
 const ARROW_HEAD_EDGE_ID = 'exploreArrowHeadEdge';
+// 矢印の線の太さ(px。白い縁取りの線と、その上の色の線)。表示してから EXPLORE_ARROW_THIN_SEC 秒、
+// 地図の操作が無ければ細い方にする(→ wakeArrow)。矢じりの大きさは変えない
+const ARROW_WEIGHT = { casing: 8, line: 4 };
+const ARROW_THIN_WEIGHT = { casing: 5, line: 2 };
+const ARROW_THIN_MS = EXPLORE_ARROW_THIN_SEC * 1000;
+// 場所が地図の表示範囲の外にあるときの点線(点の長さ・すき間 px。縁取りの線も同じ点線にする)。
+// 線の端は丸いため、点の両端が線の太さの半分ずつ伸びる。すき間は縁取りの太さより十分広くする
+const ARROW_DASH = 10;
+const ARROW_GAP = 14;
 // 8 方位の i18n キーの末尾(北から時計回り)
 const DIRECTION_KEYS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 // 結果の種類の i18n キー
@@ -132,6 +141,8 @@ export function bindExploreEvents({ showMapView }) {
   // 現在地と写真の増減は、開いている間だけ使う(閉じているときは受け手の中で何もしない)
   addLocationListener(onLocationEvent);
   addPhotosRemovedListener(onPhotosRemoved);
+  // 地図に触れた・ホイールを回したら、細くした矢印を太く戻す(矢印が無ければ何もしない)
+  addMapInteractionStartListener(wakeArrow);
 }
 
 // 画面に合わせて虫眼鏡のボタンを出し分ける(app.js の showView から)。
@@ -587,6 +598,8 @@ function selectResult(key) {
   ex.arrived = false;
   setCollapsed(true);
   renderGuide();
+  // 矢印を出し直したことにする(細くしていれば太く戻し、数え直す)
+  wakeArrow();
 }
 
 // 選んだ場所の方角と距離(狭めた状態の名前の下)と矢印を、今の状態に合わせて出し直す
@@ -717,6 +730,8 @@ function refreshForLocation() {
 // 線は画面の範囲で切り取って描く(専用のレンダラの padding を 0 にする)ので、場所が画面の外に
 // あるときは、線の終わり=画面の端に矢じりが出て、その方向を示す(矢じりの先を画面の端に合わせる)。
 // 場所まで見えているときは、矢じりの先を線の終わりより ARROW_HEAD_GAP 手前に置く。
+// 場所が画面の外のときは、線を点線にする(→ syncArrowHead)。表示してから EXPLORE_ARROW_THIN_SEC 秒、
+// 地図の操作が無ければ線を細くする(→ wakeArrow)。
 // 色は CSS(style.css の --explore-arrow-*)で決める。線は className を付けて CSS の stroke で、
 // 矢じりは path の fill で塗る(CSS の指定は、Leaflet が付ける SVG の属性より強い)
 function buildArrowHeadDefs() {
@@ -749,13 +764,20 @@ function drawArrow(from, to) {
     const common = { renderer, pane: ARROW_PANE, interactive: false, lineCap: 'round' };
     ex.arrow = {
       renderer,
-      casing: L.polyline([from, to], { ...common, className: 'explore-arrow-casing', weight: 8, opacity: 0.9 }).addTo(map),
-      line: L.polyline([from, to], { ...common, className: 'explore-arrow-line', weight: 4, opacity: 1 }).addTo(map),
-      to
+      casing: L.polyline([from, to], { ...common, className: 'explore-arrow-casing', weight: ARROW_WEIGHT.casing, opacity: 0.9 }).addTo(map),
+      line: L.polyline([from, to], { ...common, className: 'explore-arrow-line', weight: ARROW_WEIGHT.line, opacity: 1 }).addTo(map),
+      to,
+      thin: false,        // 線を細くしているか(→ wakeArrow)
+      dashed: false,      // 点線にしているか(場所が画面の外。→ syncArrowHead)
+      dashOffset: 0,      // 点線の始まりのずらし(点が矢じりの下で終わるようにそろえる)
+      styleKey: '',       // 今の線の太さ・点線(同じなら描き直さない。→ updateArrowStyle)
+      wokeAt: 0,          // 太くした時刻[ms]
+      thinTimer: null
     };
-    // 地図を動かしたり拡大・縮小したりすると、線を画面の範囲で切り取り直すので、矢じりも付け直す
+    // 地図を動かしたり拡大・縮小したりすると、線を画面の範囲で切り取り直すので、矢じり・点線も付け直す
     // (動かしている間は前のままで、動かし終えると合う)
     renderer.on('update', syncArrowHead);
+    wakeArrow();
   } else {
     ex.arrow.casing.setLatLngs([from, to]);
     ex.arrow.line.setLatLngs([from, to]);
@@ -766,23 +788,77 @@ function drawArrow(from, to) {
 
 // 画面に見えている線が矢じりより長いときだけ、矢じりを付ける。
 // 線が画面に入っていないとき(Leaflet は "M0 0" にする)に矢じりだけが画面の左上に出たり、
-// 場所のすぐ近くで矢じりが逆向きに出たりしないようにする
+// 場所のすぐ近くで矢じりが逆向きに出たりしないようにする。
+// 場所が画面の外(線が画面の端で切れている)なら、線を点線にする
 function syncArrowHead() {
-  const path = ex?.arrow?.line.getElement();
+  const arrow = ex?.arrow;
+  const path = arrow?.line.getElement();
   if (!path) return;
   const n = (path.getAttribute('d') || '').match(/-?\d+(?:\.\d+)?/g)?.map(Number) || [];
   const len = n.length >= 4 ? Math.hypot(n[n.length - 2] - n[0], n[n.length - 1] - n[1]) : 0;
   // 線の終わりが場所でなければ、画面の端で切れている(座標は Leaflet の layer point。path と同じ)
-  const end = ex.map.latLngToLayerPoint(ex.arrow.to);
+  const end = ex.map.latLngToLayerPoint(arrow.to);
   const clipped = n.length >= 4 && Math.hypot(end.x - n[n.length - 2], end.y - n[n.length - 1]) > 1.5;
   const need = clipped ? ARROW_HEAD_LEN + 4 : ARROW_HEAD_LEN + ARROW_HEAD_GAP + 4;
   if (len > need) path.setAttribute('marker-end', `url(#${clipped ? ARROW_HEAD_EDGE_ID : ARROW_HEAD_ID})`);
   else path.removeAttribute('marker-end');
+  // 点線は線の始まりから並ぶので、線の終わり(矢じりの下)がちょうど点の終わりになるようにずらす
+  arrow.dashed = clipped;
+  arrow.dashOffset = clipped ? Math.round(mod(ARROW_DASH - len, ARROW_DASH + ARROW_GAP) * 10) / 10 : 0;
+  updateArrowStyle(arrow);
+}
+
+function mod(a, b) {
+  return ((a % b) + b) % b;
+}
+
+// 線の太さ(細くしているか)と点線(場所が画面の外か)を線に反映する。変わったときだけ描き直す
+function updateArrowStyle(arrow) {
+  const weight = arrow.thin ? ARROW_THIN_WEIGHT : ARROW_WEIGHT;
+  const dashArray = arrow.dashed ? `${ARROW_DASH} ${ARROW_GAP}` : null;
+  const dashOffset = arrow.dashed && arrow.dashOffset ? String(arrow.dashOffset) : null;
+  const key = `${weight.line}|${dashArray}|${dashOffset}`;
+  if (key === arrow.styleKey) return;
+  arrow.styleKey = key;
+  arrow.casing.setStyle({ weight: weight.casing, dashArray, dashOffset });
+  arrow.line.setStyle({ weight: weight.line, dashArray, dashOffset });
+}
+
+// 矢印の線を太くし(表示した・場所を選んだ・地図に触れた・ホイールを回したとき)、その後
+// EXPLORE_ARROW_THIN_SEC 秒、地図の操作が無ければ細くする(地図の記載を隠しにくくする)。
+// 追従(「現在地点は中央に表示」)で地図が動いたときは操作に数えない(歩いている間ずっと太いままになるため)
+function wakeArrow() {
+  const arrow = ex?.arrow;
+  if (!arrow) return;
+  arrow.wokeAt = Date.now();
+  if (arrow.thin) {
+    arrow.thin = false;
+    updateArrowStyle(arrow);
+  }
+  scheduleArrowThin(arrow);
+}
+
+// 細くするまでの待ち。操作していない時間は、太くしてからと、最後に地図を操作してからの短い方
+// (地図に触れている間は 0)。待つ間にまた操作されたら、その分だけ待ち直す
+function scheduleArrowThin(arrow) {
+  clearTimeout(arrow.thinTimer);
+  const idleMs = () => Math.min(Date.now() - arrow.wokeAt, msSinceMapInteraction());
+  arrow.thinTimer = setTimeout(() => {
+    arrow.thinTimer = null;
+    if (ex?.arrow !== arrow) return;
+    if (idleMs() < ARROW_THIN_MS) {
+      scheduleArrowThin(arrow);
+      return;
+    }
+    arrow.thin = true;
+    updateArrowStyle(arrow);
+  }, Math.max(0, ARROW_THIN_MS - idleMs()));
 }
 
 function removeArrow() {
   if (!ex?.arrow) return;
-  const { renderer, casing, line } = ex.arrow;
+  const { renderer, casing, line, thinTimer } = ex.arrow;
+  clearTimeout(thinTimer);
   renderer.off('update', syncArrowHead);
   ex.map.removeLayer(casing);
   ex.map.removeLayer(line);
