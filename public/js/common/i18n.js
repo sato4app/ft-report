@@ -76,10 +76,14 @@ const DICT = {
   'map.toggleCurrentMarker': { ja: '現在地点をマーカー表示', en: 'Show Current Location Marker' },
   // 現在地点表示ボタン(ズームボタンの上)。メニューのトグルとは独立した単発の操作
   'map.showCurrentSpot': { ja: '現在地点表示', en: 'Show Current Location' },
+  // 画面右下のズームレベル(z=15.3)のボタンと、押すと左に開くスライドバー(zoom-control.js)。
+  // zoomLevel はスライドバーの読み上げ名、zoomSliderOpen / zoomSliderClose はボタンの title
+  'map.zoomLevel': { ja: 'ズームレベル', en: 'Zoom Level' },
+  'map.zoomSliderOpen': { ja: 'ズームレベル(押すとスライドバーを開きます)', en: 'Zoom level (tap to open the slider)' },
+  'map.zoomSliderClose': { ja: 'ズームレベル(押すとスライドバーを閉じます)', en: 'Zoom level (tap to close the slider)' },
   'map.toggleCenterCurrent': { ja: '現在地点は中央に表示', en: 'Keep Current Location Centered' },
   'map.toggleTrackRecording': { ja: '移動経路を記録', en: 'Record Track' },
   'map.togglePhotoCapture': { ja: '写真を撮影', en: 'Take Photos' },
-  'map.toggleExplore': { ja: '場所を検索', en: 'Find Places' },
   'map.backToHome': { ja: '起動時の画面に戻る', en: 'Back to Start Screen' },
 
   // ----- 移動記録 -----
@@ -340,7 +344,7 @@ const DICT = {
   },
 
   // ----- 場所を検索(place-search.js。名称で探した場所への矢印・方角・距離) -----
-  // 見出し・虫眼鏡のボタンの名前は、表示設定パネルのトグル(map.toggleExplore)と同じにする
+  // 見出しと、右下の虫眼鏡のボタンの名前(map.js が title・aria-label に入れる)は同じにする
   'explore.title': { ja: '場所を検索', en: 'Find Places' },
   'explore.closeAria': { ja: '「場所を検索」を閉じる', en: 'Close "Find Places"' },
   'explore.inputAria': { ja: '検索する名称', en: 'Name to search for' },
@@ -354,7 +358,7 @@ const DICT = {
     en: 'Type part of a name to search emergency points (also by ID), routes, spots and photos.'
   },
   'explore.noResults': { ja: '見つかりませんでした', en: 'No matches found' },
-  'explore.sortedNote': { ja: '現在地から近い順(距離は直線)', en: 'Nearest first (straight-line distance)' },
+  'explore.sortedNote': { ja: '現在地から近い順(距離は直線)', en: 'Nearest first (direct distance)' },
   // 当たった件数が一覧の上限(20 件)を超えたとき、一覧の最後に出す
   'explore.more': {
     ja: 'ほかに {n} 件あります。名称を詳しく入力すると絞り込めます。',
@@ -382,12 +386,14 @@ const DICT = {
     en: '"Show Current Location Marker" is off, so your location is not being updated. Turn it on in the ≡ menu to see the direction and distance.'
   },
   'explore.waiting': { ja: '現在地を調べています…', en: 'Finding your location…' },
+  // 現在地を取り直しても、待ち時間(config.js の EXPLORE_LOCATE_TIMEOUT_SEC)のうちに届かなかった
+  'explore.notFound': { ja: '現在地を取得できませんでした。', en: 'Could not get your location.' },
   'explore.unknown': { ja: '現在地が分かりません。', en: 'Your location is not available.' },
   // 方角と距離。直線距離だと分かる書き方にする(道に沿った距離ではない)。
-  // 幅 320px の画面でも1行に収まるよう、英語の方位は略号(N・NE…)にする。
-  // 約 0m のときは向きが決まらないので方角を出さない(infoNoDirection)
-  'explore.info': { ja: '{direction}　直線で約 {distance}', en: '{direction} · {distance} (straight line)' },
-  'explore.infoNoDirection': { ja: '直線で約 {distance}', en: '{distance} (straight line)' },
+  // 場所を検索の枠(幅 14rem)でも1行に収まるよう、英語の方位は略号(N・NE…)にし、
+  // 「直線で」は短く「(direct)」と書く。約 0m のときは向きが決まらないので方角を出さない(infoNoDirection)
+  'explore.info': { ja: '{direction}　直線で約 {distance}', en: '{direction} · {distance} (direct)' },
+  'explore.infoNoDirection': { ja: '直線で約 {distance}', en: '{distance} (direct)' },
   'explore.meters': { ja: '{m}m', en: '{m} m' },
   'explore.kilometers': { ja: '{km}km', en: '{km} km' },
   'explore.dirN': { ja: '北', en: 'N' },
@@ -422,6 +428,11 @@ const DICT = {
     ja: '電波が届かない場所でも地図を表示（オフライン対応）できるよう、地図データを端末に保存します。',
     en: 'Saves map data on your device so the map can be shown where there is no signal (offline support).'
   },
+  // 説明文の2段落目: ダウンロードの対象の範囲(タイル一覧は箕面ハイキングマップのエリアの分だけ)
+  'download.areaNote': {
+    ja: 'ダウンロードの対象は、箕面ハイキングマップのエリアに限ります。',
+    en: 'Only the Minoh Hiking Map area is downloaded.'
+  },
   // バージョン行: ラベルと、状態別の値(未ダウンロード / 最新 / 更新あり)。
   // 「保存済み ⇒ 最新」の形は版番号と矢印だけなので tiles.js 側で組み立てる
   'download.versionLabel': { ja: '端末の地図データ ⇒ 配信中の最新', en: 'On Device ⇒ Latest Available' },
@@ -441,7 +452,7 @@ const DICT = {
     en: 'Size: approx. {size} MB (approx. {delta} MB to add)'
   },
   'download.sizeNoAddition': { ja: 'サイズ：約{size}MB（追加分 なし）', en: 'Size: approx. {size} MB (nothing to add)' },
-  // Z=18 を含めるトグル。一般には公開していないため、ダウンロード画面の隠しボタンで出す(tiles.js)。
+  // Z=18 を含めるトグル(既定オフ)。
   // 「ダウンロード」ボタンを押したときの対象に Z=18 を加えるものなので、「〜をダウンロード」ではなく
   // 「も含める」とする(Z=14〜17 もあわせてダウンロードされることが分かるように)
   'download.includeDetail': { ja: '詳細な地図データ(z=18)も含める', en: 'Include Detailed Map Data (z=18)' },
@@ -609,10 +620,10 @@ const DICT = {
   'guide.downloadTitle': { ja: '地図データのダウンロード', en: 'Download Map Data' },
   'guide.downloadBody': {
     ja: '山に入る前に地図データを保存しておくと、電波が届かない場所でも地図を表示できます。\n' +
-        '保存するのはZ=14〜17で、サイズは約8.5MBです。\n' +
+        '保存するのは通常Z=14〜17(約8.5MB)で、Z=18も含められます。\n' +
         '「クリア」を押すと、ダウンロードした地図データをすべて消します。',
     en: 'Save the map data before heading into the mountains so the map works with no signal.\n' +
-        'Z=14-17 is saved, about 8.5 MB.\n' +
+        'Z=14-17 is saved by default (about 8.5 MB); Z=18 can be included.\n' +
         'Press "Clear" to delete all downloaded map data.'
   },
 
@@ -646,40 +657,48 @@ const DICT = {
 
   'guide.mapControlsTitle': { ja: '画面の右下', en: 'The Bottom Right of the Screen' },
   'guide.mapControlsBody': {
-    ja: '下から順に、国土地理院のクレジット・縮尺・ズームレベル・ズーム(＋/−)・現在地点表示ボタンです。\n' +
+    ja: '下から順に、国土地理院のクレジット・縮尺・ズームレベル・ズーム(＋/−)・現在地点表示ボタン・虫眼鏡のボタン(場所を検索。次のページ)です。\n' +
+        'ズームレベルを押すと、左にスライドバーが開き、ズームを細かく変えられます。\n' +
         '現在地点表示ボタンを押すと、現在地が画面の中央に来るように地図が動き、薄い青色の円が3秒かけて小さくなって消えます。\n' +
         '初めて使うときは位置情報の利用許可を聞かれます。「許可」を選んでください。',
-    en: 'From the bottom up: the GSI credit, the scale bar, the zoom level, the zoom buttons (+/−) and the show-current-location button.\n' +
-        'Pressing the show-current-location button moves the map so you are centered, and a pale blue circle shrinks over three seconds and disappears.\n' +
+    en: 'From the bottom up: the GSI credit, the scale bar, the zoom level, the zoom buttons (+/−), the show-current-location button and the magnifier (Find Places).\n' +
+        'Tap the zoom level to open a slider on its left for fine zoom control.\n' +
+        'Pressing the show-current-location button centers the map on you, and a pale blue circle shrinks over three seconds and disappears.\n' +
         'The first time, you will be asked to allow access to your location. Please choose "Allow".'
   },
 
-  'guide.mapMenuTitle': { ja: 'メニュー(≡)と現在地の表示', en: 'The Menu (≡) and Your Location' },
+  // 場所を検索の案内は、入口の虫眼鏡のボタンが右下にあるため、右下の案内(mapControls)の次に置く
+  'guide.mapExploreTitle': { ja: '場所を検索', en: 'Find Places' },
+  'guide.mapExploreBody': {
+    ja: '右下の虫眼鏡のボタン(現在地点表示ボタンの上)を押して名称の一部(緊急ポイントは ID も)を入力すると、緊急ポイント・ルート・スポット・写真から探し、近い順に並べます。\n' +
+        '選ぶと、その場所までの方角と直線距離を、現在地からの矢印で示します(「現在地点をマーカー表示」をオンにしておきます)。',
+    en: 'Press the magnifier button at the bottom right (above the show-current-location button) and type part of a name (or an emergency point ID) to find emergency points, routes, spots and photos, nearest first.\n' +
+        'Choose one and an arrow from your location shows the direction and straight-line distance (keep "Show Current Location Marker" on).'
+  },
+
+  // 表示設定パネル(≡)の案内は、パネルに並ぶ順(時刻 → ズームレベル・現在地 → 記録・写真)に置く
+  'guide.mapMenuTitle': { ja: 'メニュー(≡)と時刻の表示', en: 'The Menu (≡) and the Clock' },
   'guide.mapMenuBody': {
     ja: '右上のメニューボタン(≡)で表示設定パネルを開きます(地図をタップすると閉じます)。\n' +
-        '「時刻を表示」はメニューボタンの左に、「ズームレベルを表示」は画面の右下に出ます。\n' +
-        '「現在地点をマーカー表示」で現在地の青い丸を出し、「現在地点は中央に表示」で地図が現在地に追従します(地図を動かしても、5秒間操作しなければ現在地に戻ります)。いずれも初期設定はオンです。\n' +
-        '好きな場所を自由に見たいときは「現在地点は中央に表示」をオフにします。',
+        '「時刻を表示」をオンにすると、メニューボタンの左に現在の時刻が出ます(初期設定はオン)。',
     en: 'The menu button (≡) at the top right opens the display settings panel (tap the map to close it).\n' +
-        '"Show Clock" appears left of the menu button, "Show Zoom Level" at the bottom right.\n' +
-        '"Show Current Location Marker" shows your blue dot, and "Keep Current Location Centered" makes the map follow you (if you move the map, it returns to you after 5 seconds without touching it). All are on by default.\n' +
-        'Turn off "Keep Current Location Centered" to pan around freely.'
+        '"Show Clock" shows the current time left of the menu button (on by default).'
+  },
+
+  'guide.mapLocationTitle': { ja: 'ズームレベルと現在地の表示', en: 'Zoom Level and Your Location' },
+  'guide.mapLocationBody': {
+    ja: '「ズームレベルを表示」で画面の右下にズームレベルを、「現在地点をマーカー表示」で現在地に青い丸を出します。\n' +
+        '「現在地点は中央に表示」で地図が現在地に追従します(動かしても5秒間操作しなければ戻ります)。自由に見たいときはオフにします。',
+    en: '"Show Zoom Level" shows the zoom level at the bottom right, and "Show Current Location Marker" shows your blue dot.\n' +
+        '"Keep Current Location Centered" makes the map follow you (it returns after 5 seconds without touching). Turn it off to pan freely.'
   },
 
   'guide.mapTrackTitle': { ja: '移動経路の記録と写真', en: 'Recording Your Track and Photos' },
   'guide.mapTrackBody': {
-    ja: '「移動経路を記録」をオンにすると≡の左に▶が出ます。▶で記録を始め、■を続けて複数回タップするか、長押しして止めます。起動時画面でも続きます。\n' +
-        '「写真を撮影」をオンにするとカメラが出ます。読み込み・出力・クリアは経路(GPX)と写真(KMZ)で別々です。',
-    en: 'Turn on "Record Track" and ▶ appears left of ≡. Press ▶ to record; tap ■ several times in a row, or press and hold it, to stop. Recording continues on the start screen.\n' +
-        'Turn on "Take Photos" for the camera. Tracks (GPX) and photos (KMZ) each have their own Import, Export and Clear.'
-  },
-
-  'guide.mapExploreTitle': { ja: '場所を検索', en: 'Find Places' },
-  'guide.mapExploreBody': {
-    ja: '「場所を検索」をオンにすると、画面上部に虫眼鏡のボタンが出ます。押して名称の一部(緊急ポイントは ID も)を入力すると、緊急ポイント・ルート・スポット・写真から探し、近い順に並べます。\n' +
-        '選ぶと、その場所までの方角と直線距離を、現在地からの矢印で示します(「現在地点をマーカー表示」をオンにしておきます)。',
-    en: 'Turn on "Find Places" and a magnifier button appears at the top. Press it and type part of a name (or an emergency point ID) to find emergency points, routes, spots and photos, nearest first.\n' +
-        'Choose one and an arrow from your location shows the direction and straight-line distance (keep "Show Current Location Marker" on).'
+    ja: '「移動経路を記録」をオンにすると≡の下に▶が、「写真を撮影」をオンにするとその下にカメラが出ます。\n' +
+        '▶で記録を始め、■を続けて複数回タップするか長押しで止めます(起動時画面でも続きます)。読み込み等は経路と写真で別々です。',
+    en: 'Turn on "Record Track" for ▶ below ≡, and "Take Photos" for the camera below it.\n' +
+        'Press ▶ to record; tap ■ several times in a row, or press and hold it, to stop (recording continues on the start screen). Tracks (GPX) and photos (KMZ) each have their own Import, Export and Clear.'
   },
 
   'guide.mapFinishTitle': { ja: 'マーカーの設定と、画面の戻り方', en: 'Marker Settings and Going Back' },

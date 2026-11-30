@@ -64,11 +64,13 @@ setLiveLatLngSource(() => lastKnownLatLng);
 
 // ===== 現在地を使うほかの機能への知らせ =====
 // 受け手は何個でも登録できる。登録を外す関数を返す。受け手 fn(event) の event.type は次のどれか:
-//   'fix'    … 位置が届いた(event.latlng = [lat, lng])。監視・現在地点表示ボタン・撮影時の取り直しのどれでも届く
-//   'status' … 「現在地点をマーカー表示」が切り替わった・位置情報を使えなくなった。
-//              今の状態は isCurrentMarkerVisible() / isLocationUnavailable() / getFreshLatLng() で調べる
+//   'fix'    … 位置が届いた(event.latlng = [lat, lng])。監視・現在地点表示ボタン・撮影時の取り直し・
+//              requestLocationFix のどれでも届く
+//   'status' … 「現在地点をマーカー表示」が切り替わった・位置情報を使えなくなった。今の状態は
+//              isCurrentMarkerVisible() / isLocationUnavailable() / getFreshLatLng() / getCurrentMarkerLatLng() で調べる
 // 監視の開始・停止はここ(needLocationWatch)が決める。受け手は監視を頼まない
 // (「現在地点をマーカー表示」が ON なら、マップ画面では監視している)。
+// 現在地が分からないときは、requestLocationFix で 1 回だけ取り直しを頼める。
 export function addLocationListener(fn) {
   locationListeners.add(fn);
   return () => locationListeners.delete(fn);
@@ -87,6 +89,49 @@ function emitLocation(event) {
 // 直近の位置。「現在地」として使えるほど新しい(isLastFixFresh)ときだけ [lat, lng] を返し、それ以外は null
 export function getFreshLatLng() {
   return isLastFixFresh() ? lastKnownLatLng.slice() : null;
+}
+
+// 地図に出している現在地マーカー(青丸)の位置 [lat, lng]。出していないときは null。
+// 立ち止まっていると監視の次の位置がなかなか届かず、30 秒を過ぎると getFreshLatLng() は null になるが、
+// マーカーを出している間は監視が続いており(監視を止めるとマーカーも消す)、その位置が今の現在地
+export function getCurrentMarkerLatLng() {
+  if (!currentLocationMarker) return null;
+  const { lat, lng } = currentLocationMarker.getLatLng();
+  return [lat, lng];
+}
+
+// 現在地を 1 回取り直す(監視とは別。場所を検索が、開いたときなどに使う)。
+// 届いた位置は監視の位置と同じく反映し(マーカー・記録・追従。受け手には 'fix' で知らせる)、true で終える。
+// timeoutMs のうちに届かなければ false で終える(許可されていないときは isLocationUnavailable() を立てる)。
+// 時間切れの後に届いた位置も、同じく反映する
+export function requestLocationFix(timeoutMs) {
+  if (!('geolocation' in navigator)) {
+    setLocationUnavailable(true);
+    return Promise.resolve(false);
+  }
+  return new Promise((resolve) => {
+    let done = false;
+    let guard = null;
+    const finish = (ok) => {
+      if (done) return;
+      done = true;
+      clearTimeout(guard);
+      resolve(ok);
+    };
+    // 許可の確認を出している間は getCurrentPosition の timeout が数え始まらないため、ここでも区切る
+    guard = setTimeout(() => finish(false), timeoutMs);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        onGeoSuccess(pos);
+        finish(true);
+      },
+      (err) => {
+        if (isPermissionDenied(err)) setLocationUnavailable(true);
+        finish(false);
+      },
+      { ...GEO_OPTIONS, timeout: timeoutMs }
+    );
+  });
 }
 
 // 「現在地点をマーカー表示」が ON か

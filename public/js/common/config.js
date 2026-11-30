@@ -26,8 +26,8 @@ export const TRACK_UNEXPORTED_KEY = 'minoh-hiking.track-unexported';
 // ガイドの内容を変えても、キー名は変えないこと(変えると、アプリを更新した全端末で
 // 再び自動表示される。自動表示は初回の1度だけで、更新では出さない決まり)。
 export const GUIDE_SEEN_KEY = 'minoh-hiking.guide-seen';
-// マップのメニュー(表示設定パネル)のトグルの状態。{ <トグルの id>: true/false } の JSON。
-// 保存が無い・読めないトグルは HTML の初期値で始める。
+// マップのメニュー(表示設定パネル)のトグルの状態。{ <トグルの id>: true/false, _rev: 保存値の段階 } の JSON。
+// 保存が無い・読めないトグルは HTML の初期値で始める(_rev は初期値の変更の反映に使う。map/layer-panel.js)。
 export const MAP_TOGGLES_KEY = 'minoh-hiking.map-toggles';
 // 場所を検索で選んだ場所の履歴(新しい順・5 件まで。place-search.js)。各要素は
 // { key, kind, id, name, englishName, latlngs: [[lat, lng], ...], photoId } の JSON(選んだときの写し)
@@ -79,6 +79,20 @@ export const TILES_VERSION_KEY = 'minoh-hiking.tiles-version';
 // タイルキャッシュ名は `gsi-{version}`。旧 version のキャッシュも保持し、全 gsi-* を横断参照する。
 export const TILE_CACHE_PREFIX = 'gsi-';
 export const TILE_URL_BASE = 'https://cyberjapandata.gsi.go.jp/xyz/std';
+// 端末に保存する基本の地図データ(z14〜17)の一番細かいズームレベルと、詳細な地図データのズームレベル(z18)。
+// Leaflet はズームレベルを四捨五入した段階の地図を使うため、z17.5 以上が詳細な地図データの範囲になる。
+// 詳細な地図データを表示できないとき(オフラインで端末に無い・取得に失敗した)は、
+// BASE_TILE_MAX_ZOOM の地図を引き伸ばして表示する(map/detail-tiles.js)
+export const BASE_TILE_MAX_ZOOM = 17;
+export const DETAIL_TILE_ZOOM = 18;
+
+// ===== 地図のズームレベル(map/map.js・map/zoom-control.js) =====
+// ズームレベルの刻み。ピンチ・ホイール・1本指ズーム・スライドバーで変えたズームレベルは、この刻みにそろう
+// (＋/−ボタンは 1 ずつ変わる)。画面右下のズームレベルも、この刻みの桁数(0.1 なら小数1桁)で表示する
+export const ZOOM_SNAP = 0.1;
+// ズームレベルのスライドバーで値を変えてから、操作が無いまま閉じるまでの秒数。
+// ズームレベルのボタンで開いただけ(まだ値を変えていない)のときは、自動では閉じない
+export const ZOOM_SLIDER_AUTO_CLOSE_SEC = 5;
 
 // ===== ダウンロード制御 =====
 export const CONCURRENCY = 4;      // タイル取得の同時実行数
@@ -108,19 +122,6 @@ export const APP_UPDATE_DOWNLOAD_TIMEOUT_MS = 90000;
 // 更新要求後に新しい Service Worker(ダウンロードの実行役)が現れるのを待つ上限。
 export const APP_UPDATE_WORKER_WAIT_MS = 5000;
 
-// 「詳細な地図データ(z=18)も含める」トグルを常に出して、だれでも Z=18 をダウンロードできるようにするか。
-// false の間(当面は一般には公開しない)はトグルを隠し、ダウンロード画面の説明文の上に重ねた
-// 隠しボタンを続けて DOWNLOAD_DETAIL_TAP_COUNT 回タップしたときだけ出す(tiles.js)。
-// 更新バナー(差分のみ更新 / すべて更新)の対象は、false の間は Z=14〜17 に限る。
-// 公開側(タイル一覧の z18_optional)はそのまま配信しているので、true にすれば全員に公開できる。
-// 隠しボタンは開発者用の一時措置。一般に公開するときは true にしたうえで隠しボタンを外す
-// (index.html の #downloadSecretTap と .download-intro、style.css の .download-secret-tap、
-//  tiles.js の onSecretTap と、下の DOWNLOAD_DETAIL_TAP_*)。
-export const DOWNLOAD_DETAIL_ENABLED = false;
-// 隠しボタンのタップ回数と、続けてのタップとみなす間隔[ms](前のタップからこの時間を超えたら数え直す)
-export const DOWNLOAD_DETAIL_TAP_COUNT = 5;
-export const DOWNLOAD_DETAIL_TAP_INTERVAL_MS = 1000;
-
 // ===== メッセージ履歴 =====
 export const MESSAGE_LOG_MAX = 100;
 
@@ -134,8 +135,17 @@ export const TRACK_BATTERY_NOTICE_SEC = 5;
 // 地図を自分で操作したら(触れる・ホイール)、操作を終えてからこの秒数のあいだは現在地へ寄せない。
 // 何も操作しないままこの秒数が経ったら現在地を中央へ寄せ、追従を再開する
 // (位置の更新のたびにすぐ引き戻すと、地図を動かして周りを見ることができないため)。
-// 使い方ガイドの文言(i18n.js の guide.mapMenuBody)にも秒数を書いているため、変えるときは合わせて直す。
+// 使い方ガイドの文言(i18n.js の guide.mapLocationBody)にも秒数を書いているため、変えるときは合わせて直す。
 export const FOLLOW_RESUME_IDLE_SEC = 5;
+
+// ===== 場所を検索(place-search.js) =====
+// 開いたときに現在地が分からなければ(30 秒以内の位置も、地図の現在地マーカーも無い)、位置を 1 回取り直す。
+// この秒数のうちに届かなければ「現在地を調べています…」をやめ、「現在地を取得できませんでした。」と出す
+// (監視は続くので、その後に位置が届けば方角と距離を出す)。
+export const EXPLORE_LOCATE_TIMEOUT_SEC = 15;
+// 案内の矢印は、表示してから(場所を選んだ・地図を操作した後も)この秒数のあいだ地図の操作が無ければ、
+// 線を細くする(地図の記載を隠しにくくする)。地図に触れる・ホイールを回すと太く戻し、数え直す。
+export const EXPLORE_ARROW_THIN_SEC = 5;
 
 // ===== 移動記録の停止(track-ui.js) =====
 // 記録停止ボタン(■)は、この時間(ミリ秒)押し続けるか、続けて複数回タップしたときだけ

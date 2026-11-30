@@ -1,13 +1,18 @@
 // Leaflet 地図モジュール
 // - 地図の初期化と共有インスタンスの提供(getMap)
-// - 地図の右下のボタン類(ズームレベル表示・現在地点表示ボタン)
-// - 利用者による地図の操作の検知(現在地への追従を一時的に止めるため)
+// - 地図の右下のボタン類(現在地点表示ボタンと、その上の場所を検索の虫眼鏡のボタン。
+//   ズームレベルとスライドバーは zoom-control.js)
+// - 利用者による地図の操作の検知(現在地への追従を一時的に止める・場所を検索の矢印を太く戻すため)
 // 地図に重ねる表示は map-overlays.js、マーカーの図形は marker-icons.js、
-// 1本指ズームは one-finger-zoom.js が担う。
+// 1本指ズームは one-finger-zoom.js、詳細な地図データ(z18)を使うかの切り替えは detail-tiles.js が担う。
+// ズームレベルは ZOOM_SNAP(0.1)刻み(＋/−ボタンは 1 ずつ)。
 // leaflet-src.esm.js は名前空間exportのため `* as L` で受ける(default exportではない)
 import * as L from 'leaflet';
 import { t } from '../common/i18n.js';
+import { ZOOM_SNAP, DETAIL_TILE_ZOOM } from '../common/config.js';
 import { enableOneFingerZoom } from './one-finger-zoom.js';
+import { addZoomControl } from './zoom-control.js';
+import { watchDetailTiles } from './detail-tiles.js';
 
 const GSI_TILE_URL = 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png';
 const GSI_ATTRIBUTION =
@@ -43,6 +48,7 @@ export function initMap(containerId) {
     zoom: INITIAL_ZOOM,
     minZoom: MIN_ZOOM,
     maxZoom: MAX_ZOOM,
+    zoomSnap: ZOOM_SNAP,
     zoomControl: false,
     attributionControl: false,
     // ダブルタップでの拡大は使わない。記録中は画面が消えないため、ポケットの中で布越しに触れて
@@ -57,20 +63,27 @@ export function initMap(containerId) {
   // 利用者が地図を操作した時刻を覚える(操作の直後は現在地へ引き戻さないため。geolocation.js)
   watchUserInteraction(map);
 
-  L.tileLayer(GSI_TILE_URL, {
+  // maxNativeZoom(使う地図の段階の上限)は、z18 を表示できないとき 17 に下げる(detail-tiles.js)。
+  // 上限を超えるズームレベルでは、上限の段階の地図を引き伸ばして表示する
+  const tileLayer = L.tileLayer(GSI_TILE_URL, {
     attribution: GSI_ATTRIBUTION,
     minZoom: MIN_ZOOM,
     maxZoom: MAX_ZOOM,
+    maxNativeZoom: DETAIL_TILE_ZOOM,
     crossOrigin: true
-  }).addTo(map);
+  });
+  watchDetailTiles(tileLayer);
+  tileLayer.addTo(map);
 
-  // 右下に下から: 国土地理院クレジット → 縮尺 → ズームレベル → ズーム(＋/−) → 現在地点表示ボタン。
-  // bottomright は後から追加したものほど上に積まれるため、下から順に追加する。
+  // 右下に下から: 国土地理院クレジット → 縮尺 → ズームレベル → ズーム(＋/−) → 現在地点表示ボタン
+  // → 虫眼鏡のボタン(場所を検索)。bottomright は後から追加したものほど上に積まれるため、下から順に追加する。
+  // 地図の右下のボタン類は、ハイキングマップ画面でだけ出る(style.css の .leaflet-control-container)
   L.control.attribution({ position: 'bottomright' }).addTo(map);
   L.control.scale({ position: 'bottomright', metric: true, imperial: false, maxWidth: 150 }).addTo(map);
-  new ZoomDisplayControl({ position: 'bottomright' }).addTo(map);
+  addZoomControl(map);
   L.control.zoom({ position: 'bottomright' }).addTo(map);
   new CurrentMarkerControl({ position: 'bottomright' }).addTo(map);
+  new ExploreControl({ position: 'bottomright' }).addTo(map);
 
   mapInstance = map;
   return map;
@@ -123,6 +136,25 @@ export function setOnMapInteractionEnd(fn) {
   onUserInteractionEnd = fn;
 }
 
+// 地図の操作を始めたとき(触れた・ホイールを回した。ホイールは回すたび)に呼ぶ処理を登録する
+// (何個でも。登録を外す関数を返す。場所を検索の矢印を太く戻すのに使う)。
+// 追従など、プログラムで地図を動かしたときは呼ばない(地図の上のボタンを押したときは、触れたので呼ぶ)
+const interactionStartListeners = new Set();
+export function addMapInteractionStartListener(fn) {
+  interactionStartListeners.add(fn);
+  return () => interactionStartListeners.delete(fn);
+}
+
+function notifyInteractionStart() {
+  for (const fn of [...interactionStartListeners]) {
+    try {
+      fn();
+    } catch (err) {
+      console.error('[map] 地図の操作の受け手の処理で問題が発生しました:', err);
+    }
+  }
+}
+
 function watchUserInteraction(map) {
   const container = map.getContainer();
   const mark = () => { lastUserInteractionMs = Date.now(); };
@@ -130,6 +162,7 @@ function watchUserInteraction(map) {
   container.addEventListener('pointerdown', (e) => {
     activePointers.add(e.pointerId);
     mark();
+    notifyInteractionStart();
   }, opts);
   container.addEventListener('pointermove', (e) => {
     if (activePointers.has(e.pointerId)) mark();
@@ -144,31 +177,13 @@ function watchUserInteraction(map) {
   window.addEventListener('pointercancel', release, opts);
   container.addEventListener('wheel', () => {
     mark();
+    notifyInteractionStart();
     onUserInteractionEnd?.();
   }, opts);
   // 画面が隠れたら、触れている指の記録を捨てる(離した知らせが来ないことがあるため)
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') activePointers.clear();
   });
-}
-
-// ===== 現在のズームレベル表示(ズームボタンの下) =====
-let zoomDisplayEl = null;
-
-const ZoomDisplayControl = L.Control.extend({
-  onAdd(map) {
-    const div = L.DomUtil.create('div', 'zoom-display');
-    const update = () => { div.textContent = `z=${map.getZoom()}`; };
-    update();
-    map.on('zoomend', update);
-    zoomDisplayEl = div;
-    return div;
-  }
-});
-
-// ズームレベル表示の ON/OFF(表示設定パネルの「ズームレベルを表示」から呼ぶ)
-export function setZoomDisplayVisible(on) {
-  if (zoomDisplayEl) zoomDisplayEl.hidden = !on;
 }
 
 // ===== 現在地点表示ボタン(ズームボタンの上) =====
@@ -217,6 +232,53 @@ export function setCurrentMarkerButtonState(on) {
   link.title = label;
   link.setAttribute('aria-label', label);
   link.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+
+// ===== 虫眼鏡のボタン(場所を検索。現在地点表示ボタンの上) =====
+// ハイキングマップ画面では常に出す。このモジュールはボタンの見た目だけを持ち、開く・閉じるは
+// place-search.js が行う(押されたら handler を呼び、開いている間は setExploreButtonState(true) で押した状態にしてもらう)。
+// 大きさ・枠は現在地点表示ボタンと同じ leaflet-bar に任せる
+let exploreButtonEl = null;
+let exploreButtonHandler = null;
+
+const EXPLORE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false">' +
+  '<circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2.6"/>' +
+  '<path d="M15.4 15.4l5.6 5.6" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>';
+
+const ExploreControl = L.Control.extend({
+  onAdd() {
+    const div = L.DomUtil.create('div', 'leaflet-bar explore-toggle');
+    const link = L.DomUtil.create('a', '', div);
+    link.href = '#';
+    link.setAttribute('role', 'button');
+    link.innerHTML = EXPLORE_ICON;
+    // 地図のドラッグ・クリックに拾われないようにする
+    L.DomEvent.disableClickPropagation(div);
+    L.DomEvent.on(link, 'click', (ev) => {
+      L.DomEvent.stop(ev);
+      exploreButtonHandler?.();
+    });
+    exploreButtonEl = div;
+    setExploreButtonState(false);
+    return div;
+  }
+});
+
+// ボタンが押されたときに呼ぶ処理を登録する(place-search.js から)
+export function setExploreButtonHandler(fn) {
+  exploreButtonHandler = fn;
+}
+
+// ボタンの見た目を、場所を検索を開いているか(active)に合わせる。開いている間は地を塗って押した状態にする
+export function setExploreButtonState(active) {
+  if (!exploreButtonEl) return;
+  exploreButtonEl.classList.toggle('is-active', !!active);
+  const link = exploreButtonEl.querySelector('a');
+  if (!link) return;
+  const label = t('explore.title');
+  link.title = label;
+  link.setAttribute('aria-label', label);
+  link.setAttribute('aria-pressed', active ? 'true' : 'false');
 }
 
 // ===== 地図の大きさ =====

@@ -1,6 +1,6 @@
 // アプリのエントリポイント
 // - 起動処理(各機能モジュールの初期化と、起動時の復元)
-// - SPA ビュー切替(home / map)と、マップ画面の上部の表示(メニューボタン・時刻)
+// - SPA ビュー切替(home / map)と、マップ画面の右上の表示(メニューボタン・時刻)
 // - 起動時画面のボタン(更新版の確認・QRコード)と、アプリ更新の再読み込みをまたいだ画面の保持
 //
 // 機能別の実装は js/ 配下のフォルダに分けている(ファイルを足したら service-worker.js の
@@ -17,6 +17,8 @@
 //     utils.js          … 日付の書式・エスケープなどの小さな共通関数
 //   map/ … 地図・現在地
 //     map.js            … Leaflet 地図(初期化・右下のボタン・操作の検知)
+//     zoom-control.js   … 右下のズームレベル表示とスライドバー
+//     detail-tiles.js   … 詳細な地図データ(z18)を使うかの切り替え(使えないときは z17 を引き伸ばす)
 //     map-overlays.js   … 地図に重ねる表示(緊急ポイント・ハイキング・通行止め)
 //     marker-icons.js   … マーカーの図形
 //     one-finger-zoom.js… 1本指ズーム
@@ -47,9 +49,10 @@
 //     qrcode.js         … QRコードの生成(外部ライブラリ非依存)
 
 import {
-  initMap, resizeMap, getMap, setZoomDisplayVisible,
+  initMap, resizeMap, getMap,
   setCurrentMarkerButtonHandler, setCurrentMarkerButtonState
 } from './map/map.js';
+import { setZoomDisplayVisible } from './map/zoom-control.js';
 import { setOverlaysVisible } from './map/map-overlays.js';
 import {
   setLocationActiveForMapView, setCurrentMarkerVisible, setFollowCurrentLocation, showCurrentLocationSpot
@@ -64,7 +67,7 @@ import {
 } from './data/update.js';
 import {
   getManifestVersion, evaluateManifestVersion, openDownloadModal,
-  migrateLegacyPackages, initTilesEvents, setStatus, requestPersistentStorage
+  migrateLegacyPackages, initTilesEvents, setStatus, requestPersistentStorage, syncDetailTilesSaved
 } from './data/tiles.js';
 import { initMarkerSettings, applyMarkerSettings, openMarkerSettingsModal } from './map/marker-settings.js';
 import { renderQrSvg } from './info/qrcode.js';
@@ -142,7 +145,7 @@ async function init() {
   // マップのメニューのトグルを前回の状態に戻す。
   // 各トグルの反映は以降の初期化・マップ画面への切替が checked を読んで行うため、最初に行う
   initStep('restoreMapToggles', restoreMapToggles);
-  // ページの拡大・ずれでマップ画面の上部ボタンが画面外へ出ないようにする
+  // ページの拡大・ずれでマップ画面の右上のボタンが画面外へ出ないようにする
   initStep('guardPageViewport', guardPageViewport);
   // 文字を入力した後、iPhone を振ると出る「取り消す - 入力」を出さないようにする
   initStep('watchTypingUndoHistory', watchTypingUndoHistory);
@@ -168,6 +171,9 @@ async function init() {
   await migrateLegacyPackages();
   // ダウンロード済みのタイルがあれば、保存領域の永続化を依頼する(起動を待たせない)
   requestPersistentStorage();
+  // 詳細な地図データ(z18)を端末に保存済みかを地図に知らせる(オフラインで z18 を表示できるかの判断。
+  // 地図の初期化より前に届いても後に届いてもよい。起動を待たせない)
+  syncDetailTilesSaved();
   // アプリの更新版の確認は起動時には行わず、起動時画面のボタンをタップしたときに行う(bindEvents)
 
   // 共有地図を初期化(箕面大滝中心 / z=15、ホーム/マップで共通)
@@ -334,7 +340,7 @@ function bindEvents() {
   bindTrackEvents();
   bindPhotoEvents();
   bindPhotoViewEvents();
-  // 場所を検索のトグルと虫眼鏡のボタン。どの画面から開いてもハイキングマップ画面に切り替えるため、
+  // 場所を検索(右下の虫眼鏡のボタン)。どの画面から開いてもハイキングマップ画面に切り替えるため、
   // その操作だけを関数で渡す(place-search.js から app.js を import すると相互参照になる)
   bindExploreEvents({ showMapView: () => showView('map') });
   // 表示設定パネルのトグルは切り替えるたびに保存する(次回起動時に restoreMapToggles で戻す)。
