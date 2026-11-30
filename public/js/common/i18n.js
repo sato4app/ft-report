@@ -391,7 +391,7 @@ const DICT = {
   'explore.notFound': { ja: '現在地を取得できませんでした。', en: 'Could not get your location.' },
   'explore.unknown': { ja: '現在地が分かりません。', en: 'Your location is not available.' },
   // 方角と距離。直線距離だと分かる書き方にする(道に沿った距離ではない)。
-  // 場所を検索の枠(幅 16rem)でも1行に収まるよう、英語の方位は略号(N・NE…)にし、
+  // 場所を検索の枠(幅 14rem)でも1行に収まるよう、英語の方位は略号(N・NE…)にし、
   // 「直線で」は短く「(direct)」と書く。約 0m のときは向きが決まらないので方角を出さない(infoNoDirection)
   'explore.info': { ja: '{direction}　直線で約 {distance}', en: '{direction} · {distance} (direct)' },
   'explore.infoNoDirection': { ja: '直線で約 {distance}', en: '{distance} (direct)' },

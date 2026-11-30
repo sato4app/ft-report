@@ -671,7 +671,8 @@ body.view-state-map .leaflet-control-container {
   border-radius: 8px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
   padding: 0.4rem 0.6rem;
-  z-index: 500;
+  /* 場所を検索のウインドウ(550。上部のボタンより上)を開いたまま ≡ を押しても、メニューを上に出す */
+  z-index: 600;
   /* 画面の高さが足りないとき(横向きなど)に下端が画面外へ出ないよう、入りきらない分は
      パネルの中でスクロールさせる。出さないと「起動時の画面に戻る」等が画面外に置かれ、
      押せなくなる。上限は、上端(top: 64px)と下の余白を親(.view-map)の高さから引いた分。
@@ -956,18 +957,19 @@ body.view-state-map .leaflet-control-container {
 
 /* ===== 場所を検索(place-search.js。仕様は docs/funcspec-202611.md の 4.12) =====
    地図画面(#viewMap)に重ねて出す。#viewMap は pointer-events: none なので、押せる部品ごとに auto にする。
-   重なり順は、上部のボタン・≡ のメニュー(500)より下の 400(メニューを開くと一覧より上に出る) */
+   重なり順は、上部のボタン(500)より上の 550。狭い画面では上部のボタン(時計・カメラ・記録・虫眼鏡)と
+   重なるが、ウインドウを優先して出す(閉じるとボタンが見える)。≡ のメニュー(600)はウインドウより上に出る */
 
-/* 入力欄と検索結果の一覧(左上)。上部のボタンの列(上端 0.75rem・高さ 44px)のすぐ下から始める
-   (≡ のメニューと同じ 64px)。幅は 16rem(256px)。地図の右側が見え、案内の矢印も隠しにくいように
+/* 入力欄と検索結果の一覧(左上)。上端は上部のボタンの列と同じ高さ(0.75rem)。
+   幅は 14rem(224px)。地図の右側が見え、案内の矢印も隠しにくいように
    画面いっぱいには広げない(幅 320px の画面でも左右の余白は残す)。
    高さは画面の 6 割まで(それより長いと一覧の中をスクロール) */
 .explore-panel {
   position: absolute;
-  top: 64px;
+  top: 0.75rem;
   left: 0.75rem;
-  z-index: 400;
-  width: min(calc(100% - 1.5rem), 16rem);
+  z-index: 550;
+  width: min(calc(100% - 1.5rem), 14rem);
   max-height: 60%;
   display: flex;
   flex-direction: column;
@@ -1235,7 +1237,7 @@ body.view-state-map .leaflet-control-container {
   font-weight: 700;
 }
 
-/* 文字の大きさは、1 行目の選んだ場所の名前と同じ(枠の文字の大きさのまま。枠の幅 16rem でも
+/* 文字の大きさは、1 行目の選んだ場所の名前と同じ(枠の文字の大きさのまま。枠の幅 14rem でも
    「北東　直線で約 990m」「NW · 12.3 km (direct)」が 1 行に収まる) */
 .explore-info-text {
   font-weight: 700;
