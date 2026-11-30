@@ -58,7 +58,7 @@ export function bindPhotoEvents() {
     const isOn = e.target.checked;
     if (isOn) writeShootConfirmedDate(null);
     updatePhotoButtonState(isOn);
-    // カメラボタンは ≡ の下に出てパネルに隠れるため、パネルを閉じたときに一瞬目立たせる
+    // カメラボタンは ≡ の下に出てパネルに隠れるため、オンにしたときと、パネルを閉じたときに一瞬目立たせる
     // (アプリ内カメラが使えずボタンを出さない端末では何もしない)
     if (isOn) noteButtonShownFromPanel(el.btnPhotoCamera);
     updatePhotoPanel();

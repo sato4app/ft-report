@@ -24,21 +24,20 @@ export function closeLayerPanel() {
 
 // ===== パネルのトグルで出したボタンを目立たせる =====
 // 記録開始/停止ボタン・カメラボタンは ≡ の下に出るため、パネルを開いている間はパネルに隠れ、
-// トグルをオンにしてもボタンが出たことが見えない。そこで、パネルを開いている間にトグルで出した
-// ボタンを覚えておき、パネルが閉じたとき(≡・地図のタップ・画面の切替など、閉じ方は問わない)に、
-// まだ見えていれば一瞬だけ目立たせる(.is-attention。動きは style.css の btn-attention)。
-// 閉じるまでにトグルをオフに戻した・画面を離れた・カメラが使えない端末で出なかった、のときは何もしない
+// トグルをオンにしてもボタンが出たことが見えない。そこで、ボタンを一瞬だけ目立たせる
+// (.is-attention。2 回ふくらみ、まわりに緑の輪が広がる。動きは style.css の btn-attention)のを、次の 2 回行う。
+// - オンにしたとき: ボタンはパネルの下だが、ふくらみと輪はパネルの右の縁の外(画面の端との間)と
+//   ≡ との間からのぞくので、パネルの裏で何かが出たことが分かる
+// - パネルが閉じたとき(≡・地図のタップ・画面の切替など、閉じ方は問わない): 出たボタンそのものを見せる。
+//   閉じるまでにトグルをオフに戻した・画面を離れた・カメラが使えない端末で出なかった、のときは何もしない
 const attentionButtons = new Set();
 const ATTENTION_CLASS = 'is-attention';
 
 // トグルをオンにしてボタンを出したときに呼ぶ(track-ui.js / photo-ui.js から)
 export function noteButtonShownFromPanel(button) {
   if (!button) return;
-  if (panel.hidden) {
-    playAttention(button);
-    return;
-  }
-  attentionButtons.add(button);
+  playAttention(button);
+  if (!panel.hidden) attentionButtons.add(button);
 }
 
 // 見えているか(hidden の要素や、隠れた画面の中の要素は矩形を持たない)

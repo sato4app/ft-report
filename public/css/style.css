@@ -813,7 +813,7 @@ body.view-state-map .leaflet-control-container {
   opacity: 1;
 }
 
-/* パネルのトグルで出したボタンを、パネルを閉じたときに目立たせる(layer-panel.js の noteButtonShownFromPanel)。
+/* パネルのトグルで出したボタンを、オンにしたときとパネルを閉じたときに目立たせる(layer-panel.js の noteButtonShownFromPanel)。
    2 回ふくらみ、まわりにアプリの基調色(#2c7a3d)の輪が広がって消える。
    動きを減らす設定の端末では、ふくらませずに輪だけを出す */
 .btn-float.is-attention {
