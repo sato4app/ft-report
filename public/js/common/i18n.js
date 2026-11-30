@@ -359,7 +359,7 @@ const DICT = {
     en: 'Type part of a name to search emergency points (also by ID), routes, spots and photos.'
   },
   'explore.noResults': { ja: '見つかりませんでした', en: 'No matches found' },
-  'explore.sortedNote': { ja: '現在地から近い順(距離は直線)', en: 'Nearest first (straight-line distance)' },
+  'explore.sortedNote': { ja: '現在地から近い順(距離は直線)', en: 'Nearest first (direct distance)' },
   // 当たった件数が一覧の上限(20 件)を超えたとき、一覧の最後に出す
   'explore.more': {
     ja: 'ほかに {n} 件あります。名称を詳しく入力すると絞り込めます。',
@@ -391,10 +391,10 @@ const DICT = {
   'explore.notFound': { ja: '現在地を取得できませんでした。', en: 'Could not get your location.' },
   'explore.unknown': { ja: '現在地が分かりません。', en: 'Your location is not available.' },
   // 方角と距離。直線距離だと分かる書き方にする(道に沿った距離ではない)。
-  // 幅 320px の画面でも1行に収まるよう、英語の方位は略号(N・NE…)にする。
-  // 約 0m のときは向きが決まらないので方角を出さない(infoNoDirection)
-  'explore.info': { ja: '{direction}　直線で約 {distance}', en: '{direction} · {distance} (straight line)' },
-  'explore.infoNoDirection': { ja: '直線で約 {distance}', en: '{distance} (straight line)' },
+  // 場所を検索の枠(幅 16rem)でも1行に収まるよう、英語の方位は略号(N・NE…)にし、
+  // 「直線で」は短く「(direct)」と書く。約 0m のときは向きが決まらないので方角を出さない(infoNoDirection)
+  'explore.info': { ja: '{direction}　直線で約 {distance}', en: '{direction} · {distance} (direct)' },
+  'explore.infoNoDirection': { ja: '直線で約 {distance}', en: '{distance} (direct)' },
   'explore.meters': { ja: '{m}m', en: '{m} m' },
   'explore.kilometers': { ja: '{km}km', en: '{km} km' },
   'explore.dirN': { ja: '北', en: 'N' },

@@ -959,14 +959,15 @@ body.view-state-map .leaflet-control-container {
    重なり順は、上部のボタン・≡ のメニュー(500)より下の 400(メニューを開くと一覧より上に出る) */
 
 /* 入力欄と検索結果の一覧(左上)。上部のボタンの列(上端 0.75rem・高さ 44px)のすぐ下から始める
-   (≡ のメニューと同じ 64px)。幅は左右の余白を除いた画面の幅(広い画面では 22rem まで)、
+   (≡ のメニューと同じ 64px)。幅は 16rem(256px)。地図の右側が見え、案内の矢印も隠しにくいように
+   画面いっぱいには広げない(幅 320px の画面でも左右の余白は残す)。
    高さは画面の 6 割まで(それより長いと一覧の中をスクロール) */
 .explore-panel {
   position: absolute;
   top: 64px;
   left: 0.75rem;
   z-index: 400;
-  width: min(calc(100% - 1.5rem), 22rem);
+  width: min(calc(100% - 1.5rem), 16rem);
   max-height: 60%;
   display: flex;
   flex-direction: column;
@@ -1234,9 +1235,9 @@ body.view-state-map .leaflet-control-container {
   font-weight: 700;
 }
 
-/* 狭い画面(幅 320px)でも「北東　直線で約 990m」「NW · 12.3 km (straight line)」が 1 行に収まる大きさにする */
+/* 文字の大きさは、1 行目の選んだ場所の名前と同じ(枠の文字の大きさのまま。枠の幅 16rem でも
+   「北東　直線で約 990m」「NW · 12.3 km (direct)」が 1 行に収まる) */
 .explore-info-text {
-  font-size: clamp(1rem, 4.6vw, 1.15rem);
   font-weight: 700;
   color: #111;
 }
