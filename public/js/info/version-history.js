@@ -16,8 +16,8 @@ const VERSION_HISTORY = [
   {
     date: '2026-12-14',
     text: {
-      ja: '機能追加: 場所を検索\n機能追加: ポップアップの英語対応、ルート名を表示',
-      en: 'New feature: Find Places\nNew feature: English names and route names in popups'
+      ja: '機能追加: 場所を検索、ポップアップの英語対応、ルート名を表示',
+      en: 'New features: Find Places, English support in popups, route name display'
     }
   },
   {

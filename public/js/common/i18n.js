@@ -417,6 +417,8 @@ const DICT = {
   // ----- 位置情報 -----
   'geo.notSupported': { ja: 'この端末は位置情報に対応していません', en: 'This device does not support geolocation' },
   'geo.fetchFailed': { ja: '位置情報の取得に失敗: {message}', en: 'Failed to get location: {message}' },
+  // 現在地マーカー(青丸)のポップアップ。英語はマーカーの設定の「現在地点」(markerType.currentLocation)と同じ
+  'geo.currentLocationPopup': { ja: '現在地', en: 'Current Location' },
 
   // ----- 更新バナー -----
   'banner.tilesUpdated': {
