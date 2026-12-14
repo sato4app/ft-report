@@ -8,7 +8,7 @@ import * as L from 'leaflet';
 import { getMap, TAP_TOLERANCE } from './map.js';
 import { buildMarkerIcon } from './marker-icons.js';
 import { t, getLang } from '../common/i18n.js';
-import { escapeHtml, formatLocalDate } from '../common/utils.js';
+import { escapeHtmlLines, formatLocalDate } from '../common/utils.js';
 
 // 地図データ(mapdata): 緊急ポイント・ルート・スポットを1本の FeatureCollection で受け取り、
 // properties.type で振り分けて2つのレイヤー(緊急ポイント / ハイキング)を作る。
@@ -152,17 +152,18 @@ function featureNames(p) {
 // 地図データ(緊急ポイント・ルート・スポット)のポップアップの中身。
 // title(緊急ポイントの ID・ルートの区間表記)があれば1行目に太字で出し、その下に表示言語の名前を出す。
 // title が無ければ(スポット)表示言語の名前を1行目に太字で出す。
-// もう一方の言語の名前があれば、その下の行に小さく出す(.popup-name-alt)
+// もう一方の言語の名前があれば、その下の行に小さく出す(.popup-name-alt)。
+// 値に改行があれば、ポップアップでもそこで改行する(escapeHtmlLines)
 function featurePopupHtml(p, title = '') {
   const { primary, secondary } = featureNames(p);
   const lines = [];
   if (title) {
-    lines.push(`<strong>${escapeHtml(title)}</strong>`);
-    if (primary) lines.push(escapeHtml(primary));
+    lines.push(`<strong>${escapeHtmlLines(title)}</strong>`);
+    if (primary) lines.push(escapeHtmlLines(primary));
   } else if (primary) {
-    lines.push(`<strong>${escapeHtml(primary)}</strong>`);
+    lines.push(`<strong>${escapeHtmlLines(primary)}</strong>`);
   }
-  if (secondary) lines.push(`<span class="popup-name-alt">${escapeHtml(secondary)}</span>`);
+  if (secondary) lines.push(`<span class="popup-name-alt">${escapeHtmlLines(secondary)}</span>`);
   return lines.join('<br>');
 }
 
@@ -202,21 +203,22 @@ function buildClosureLayer() {
   });
 }
 
+// 値に改行があれば、ポップアップでもそこで改行する(escapeHtmlLines)
 function closurePopupHtml(p) {
   const kind = CLOSURE_KIND_KEYS[p.kind] ? t(CLOSURE_KIND_KEYS[p.kind]) : (p.kind || '');
-  const lines = [`<strong>${escapeHtml(p.name ?? p.id ?? '')}</strong>`];
-  if (kind) lines.push(escapeHtml(kind));
-  if (p.reason) lines.push(t('closure.popupReason', { reason: escapeHtml(p.reason) }));
+  const lines = [`<strong>${escapeHtmlLines(p.name ?? p.id ?? '')}</strong>`];
+  if (kind) lines.push(escapeHtmlLines(kind));
+  if (p.reason) lines.push(t('closure.popupReason', { reason: escapeHtmlLines(p.reason) }));
   // 解除予定日(YYYY-MM-DD)。通行止め・通行困難のどちらにも付き得る。値があるときのみ。
   // 予定日を過ぎても地点は消さず(解除の確認は運用側が行う)、過ぎている旨を添える。
   // 端末の現地日付(YYYY-MM-DD)と文字列で比べる
   if (p.reopenDate) {
-    let reopen = t('closure.popupReopen', { date: escapeHtml(p.reopenDate) });
+    let reopen = t('closure.popupReopen', { date: escapeHtmlLines(p.reopenDate) });
     if (p.reopenDate < formatLocalDate(Date.now(), '-')) reopen += t('closure.popupReopenPassed');
     lines.push(reopen);
   }
-  if (p.note) lines.push(escapeHtml(p.note));
-  if (p.updatedAt) lines.push(t('closure.popupUpdated', { date: escapeHtml(p.updatedAt) }));
+  if (p.note) lines.push(escapeHtmlLines(p.note));
+  if (p.updatedAt) lines.push(t('closure.popupUpdated', { date: escapeHtmlLines(p.updatedAt) }));
   return lines.join('<br>');
 }
 
