@@ -5,6 +5,8 @@
 // 1件 = { date: 'YYYY-MM-DD', text: { ja, en } }。
 // - 表示は配列の順で、**最新から順**(上が新しい)に並べる。新しい履歴は先頭に足す。
 // - date は YYYY-MM-DD 形式で書き、書いたとおりに表示する(日英共通。言語で書き分けない)。
+// - 同じ日に複数の項目があるときは1件にまとめ、text の中を '\n' で区切る(区切りごとに改行して表示する。
+//   style.css の .version-history-text の white-space: pre-line)。
 // - en が無いときは ja を出す(i18n.js の pickLang)。英文中の画面の名前(「Take Photos」など)は、
 //   i18n.js の英語表記と必ず一致させること(英語表示の利用者が画面上で項目を見つけられるように)。
 
@@ -13,7 +15,10 @@ import { pickLang } from '../common/i18n.js';
 const VERSION_HISTORY = [
   {
     date: '2026-12-14',
-    text: { ja: '機能追加: 場所を検索', en: 'New feature: Place Search' }
+    text: {
+      ja: '機能追加: 場所を検索\n機能追加: ポップアップの英語対応、ルート名を表示',
+      en: 'New feature: Find Places\nNew feature: English names and route names in popups'
+    }
   },
   {
     date: '2026-11-20',
