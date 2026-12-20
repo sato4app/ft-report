@@ -37,6 +37,14 @@ const CLOSURE_FALLBACK_STYLES = {
 };
 // kind → ポップアップ表示名の翻訳キー(表示名は i18n.js の辞書で管理)
 const CLOSURE_KIND_KEYS = { closed: 'closure.kindClosed', difficult: 'closure.kindDifficult' };
+// 理由(reason)の値 → 翻訳キー。値は MapEditor の登録理由の選択肢(工事・倒木・落石・その他)。
+// この表に無い値(選択肢の導入前のデータなど)は配信データのまま出す
+const CLOSURE_REASON_KEYS = {
+  '工事': 'closure.reasonConstruction',
+  '倒木': 'closure.reasonFallenTree',
+  '落石': 'closure.reasonRockfall',
+  'その他': 'closure.reasonOther'
+};
 
 // 使用禁止施設は kind でスタイルを分ける(MapPublisher・MapEditor の施設マーカーと同じ):
 // prohibited(使用禁止)=黄に黒の鍵 / other(その他)=橙に白の「!」。どちらも角の丸い正方形。
@@ -158,7 +166,8 @@ export function getSearchablePlaces() {
   return places;
 }
 
-// 地図データの名称を、表示言語の名前(primary)と、もう一方の言語の名前(secondary)に分けて返す。
+// 地図データ(通行止め地点・使用禁止施設を含む)の名称を、表示言語の名前(primary)と、
+// もう一方の言語の名前(secondary)に分けて返す。
 // 日本語表示では名称(name)が primary・英語名(englishName)が secondary、英語表示ではその逆。
 // 表示言語の名前が無ければ、もう一方の名前を primary にする(secondary は無し)。
 // secondary は、無い・空・primary と同じ文字のときは空文字。どちらも無ければ両方とも空文字
@@ -171,9 +180,10 @@ function featureNames(p) {
   return { primary, secondary };
 }
 
-// 地図データ(緊急ポイント・ルート・スポット)のポップアップの中身。
+// 地図データ(緊急ポイント・ルート・スポット)のポップアップの中身。通行止め地点・使用禁止施設の
+// 名称の行にも使う(closureNameHtml)。
 // title(緊急ポイントの ID・ルートの区間表記)があれば1行目に太字で出し、その下に表示言語の名前を出す。
-// title が無ければ(スポット)表示言語の名前を1行目に太字で出す。
+// title が無ければ(スポット・通行止め地点・施設)表示言語の名前を1行目に太字で出す。
 // もう一方の言語の名前があれば、その下の行に小さく出す(.popup-name-alt)。
 // 値に改行があれば、ポップアップでもそこで改行する(escapeHtmlLines)
 function featurePopupHtml(p, title = '') {
@@ -239,12 +249,22 @@ function buildClosureLayer() {
   });
 }
 
+// 通行止め地点・使用禁止施設のポップアップの名称の行(地図データのポップアップと同じ出し方)。
+// 表示言語の名前を太字で出し、もう一方の言語の名前があれば下の行に小さく添える。
+// 英語名(englishName)が無ければ English でも日本語の名称を出す。名称がどちらも無ければ id を出す
+function closureNameHtml(p) {
+  return featurePopupHtml(p) || `<strong>${escapeHtmlLines(String(p.id ?? ''))}</strong>`;
+}
+
 // 値に改行があれば、ポップアップでもそこで改行する(escapeHtmlLines)
 function closurePopupHtml(p) {
   const kind = CLOSURE_KIND_KEYS[p.kind] ? t(CLOSURE_KIND_KEYS[p.kind]) : (p.kind || '');
-  const lines = [`<strong>${escapeHtmlLines(p.name ?? p.id ?? '')}</strong>`];
+  const lines = [closureNameHtml(p)];
   if (kind) lines.push(escapeHtmlLines(kind));
-  if (p.reason) lines.push(t('closure.popupReason', { reason: escapeHtmlLines(p.reason) }));
+  if (p.reason) {
+    const reason = CLOSURE_REASON_KEYS[p.reason] ? t(CLOSURE_REASON_KEYS[p.reason]) : p.reason;
+    lines.push(t('closure.popupReason', { reason: escapeHtmlLines(reason) }));
+  }
   pushReopenAndRest(lines, p);
   return lines.join('<br>');
 }
@@ -253,7 +273,7 @@ function closurePopupHtml(p) {
 // 通行止め地点と並んでいても施設だと見分けられるようにする(MapPublisher のポップアップと同じ項目)
 function facilityPopupHtml(p) {
   const kind = t(FACILITY_KIND_KEYS[p.kind] || FACILITY_KIND_KEYS.prohibited);
-  const lines = [`<strong>${escapeHtmlLines(p.name ?? p.id ?? '')}</strong>`];
+  const lines = [closureNameHtml(p)];
   lines.push(t('facility.popupKind', { kind }));
   pushReopenAndRest(lines, p);
   return lines.join('<br>');

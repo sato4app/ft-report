@@ -825,6 +825,12 @@ const DICT = {
   'closure.kindClosed': { ja: '通行止め', en: 'Closed' },
   'closure.kindDifficult': { ja: '通行困難', en: 'Difficult to pass' },
   'closure.popupReason': { ja: '理由: {reason}', en: 'Reason: {reason}' },
+  // 理由(reason)の値。MapEditor の登録理由の選択肢(工事・倒木・落石・その他)と同じ4つ。
+  // 値と ja は同じ文字にする(map-overlays.js の CLOSURE_REASON_KEYS が値でキーを引く)
+  'closure.reasonConstruction': { ja: '工事', en: 'Construction' },
+  'closure.reasonFallenTree': { ja: '倒木', en: 'Fallen tree' },
+  'closure.reasonRockfall': { ja: '落石', en: 'Rockfall' },
+  'closure.reasonOther': { ja: 'その他', en: 'Other' },
   'closure.popupReopen': { ja: '解除予定: {date}', en: 'Expected to Reopen: {date}' },
   'closure.popupReopenPassed': { ja: '（予定日を過ぎています）', en: ' (date has passed)' },
   'closure.popupUpdated': { ja: '更新日: {date}', en: 'Updated: {date}' },
