@@ -717,13 +717,13 @@ body.view-state-map .leaflet-control-container {
   margin: 0.4rem 0;
 }
 
-/* データ件数(ポイント/ルート/スポット/通行止め):
+/* データ件数(ポイント/ルート/スポット/通行止め/施設):
    情報・言語/Info & Language モーダルの「バージョン情報」内に、横一列・中央寄せで表示する。
    ラベル行(1行目)+値行(2行目)の2行表・罫線なし。
    margin-left: auto で表を右に寄せ、右余白は info-value の
    padding-right(1.5rem)と同じにして、表の右端を上の info-row の
-   値(通行止め・通行困難地点)のテキスト右端に合わせる。
-   上の余白は、直上のバージョン行(通行止め・通行困難地点)と続いて見えないよう
+   値(通行止め・使用禁止施設)のテキスト右端に合わせる。
+   上の余白は、直上のバージョン行(通行止め・使用禁止施設)と続いて見えないよう
    約0.5行分(本文 0.9rem = 14.4px の半分ほど)空ける */
 .feature-counts-table {
   margin: 0.65rem 1.5rem 0.4rem auto;
@@ -731,9 +731,11 @@ body.view-state-map .leaflet-control-container {
   white-space: nowrap;
 }
 
+/* 列の間隔(左の余白)は、5列が幅 360px の画面に収まる幅にする
+   (日本語で表の幅 約270px。値の右端に揃えたときに使える幅は約280px) */
 .feature-counts-table th,
 .feature-counts-table td {
-  padding: 0 0 0 0.9rem;
+  padding: 0 0 0 0.6rem;
   text-align: center;
 }
 
@@ -1956,10 +1958,14 @@ body.view-state-map .leaflet-control-container {
   padding: 0.3rem 0;
 }
 
+/* 種別名が2行になるときは、語の途中(「使用禁止施設（その他）」の「その／他」など)ではなく、
+   空白や括弧の前で折り返す(keep-all)。それでも収まらない狭い画面では、はみ出さずに語の途中で折り返す */
 .marker-label {
   flex: 1;
   font-size: 0.9rem;
   color: #222;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .marker-controls {

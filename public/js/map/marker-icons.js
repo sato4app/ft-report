@@ -1,5 +1,5 @@
 // マーカーの図形(SVG)とアイコン
-// 地図のマーカー(緊急ポイント・通行止め・現在地点・移動記録・写真撮影地点など)と、
+// 地図のマーカー(緊急ポイント・通行止め・使用禁止施設・現在地点・移動記録・写真撮影地点など)と、
 // マーカーの設定の形状欄の見本(marker-settings.js)・使い方ガイドの本文中の図形(guide.js)で共用する。
 import * as L from 'leaflet';
 
@@ -74,6 +74,9 @@ export function shapeToSVG(shape, color, size) {
         `<rect x="${(c - w / 2 + pad).toFixed(1)}" y="${(s * 0.27 + pad).toFixed(1)}" width="${w.toFixed(1)}" height="${(s * 0.3).toFixed(1)}" rx="${(w / 2).toFixed(1)}" fill="${glyph}"/>` +
         `<circle cx="${c + pad}" cy="${(s * 0.7 + pad).toFixed(1)}" r="${(w * 0.55).toFixed(1)}" fill="${glyph}"/></svg>`;
     }
+    case 'facilityLock':
+    case 'facilityExclamation':
+      return facilitySVG(color, s, shape === 'facilityExclamation' ? 'exclamation' : 'lock');
     case 'camera': {
       // 写真撮影地点。色の丸に白の縁、中に白抜きのカメラ(レンズは丸の色が透けて見える)。
       // カメラの形は 24 四方で設計し、丸の内側に収まるよう縮めて中央に置く
@@ -90,6 +93,48 @@ export function shapeToSVG(shape, color, size) {
     default:
       return shapeToSVG('circle', color, size);
   }
+}
+
+// 使用禁止施設(MapPublisher・MapEditor の施設マーカーと同じ形)。角の丸い正方形に白の縁を付け、
+// 中に記号を描く。glyph: 'lock' = 鍵(南京錠。使用禁止)/ 'exclamation' =「!」(その他)。
+// 記号の色は地の色で決める: 黄の地(使用禁止)は白が見えにくいため通行困難の「!」と同じ黒、
+// 橙の地(その他)は白。施設はスポット(青の正方形)に重ねて置かれるため、白の縁でスポットから切り離す。
+// 「!」はフォント差をなくすため文字ではなく棒と点で描く
+function facilitySVG(color, s, glyph) {
+  const white = '#ffffff';
+  const glyphColor = glyph === 'exclamation' ? white : '#111827';
+  const edge = Math.max(1.5, s * 0.08);   // 外側の白の縁
+  const radius = s * 0.2;
+  const inner = s - edge * 2;
+  const sw = Math.max(2, s * 0.13);       // 記号の線の太さ
+  const c = s / 2;
+  const f = (v) => v.toFixed(1);
+
+  let mark;
+  if (glyph === 'exclamation') {
+    mark = `<line x1="${c}" y1="${f(s * 0.27)}" x2="${c}" y2="${f(s * 0.55)}" stroke="${glyphColor}" stroke-width="${f(sw)}" stroke-linecap="round"/>` +
+      `<circle cx="${c}" cy="${f(s * 0.72)}" r="${f(sw * 0.6)}" fill="${glyphColor}"/>`;
+  } else {
+    // 鍵(南京錠): 上の半円のつる+下の胴、胴には地の色で鍵穴を抜く
+    const ar = s * 0.15;                       // つるの半径(左右の脚の間隔の半分)
+    const arcY = s * 0.38;                     // つるの半円の中心の高さ
+    const bodyTop = s * 0.47;
+    const bodyH = s * 0.32;
+    const bodyW = s * 0.46;
+    const shackleW = Math.max(1.5, s * 0.09);  // つるの線の太さ
+    const shackle = `M${f(c - ar)},${f(bodyTop + 0.5)} L${f(c - ar)},${f(arcY)} ` +
+      `A${f(ar)},${f(ar)} 0 0 1 ${f(c + ar)},${f(arcY)} L${f(c + ar)},${f(bodyTop + 0.5)}`;
+    const holeR = Math.max(0.9, s * 0.05);
+    mark = `<path d="${shackle}" fill="none" stroke="${glyphColor}" stroke-width="${f(shackleW)}"/>` +
+      `<rect x="${f(c - bodyW / 2)}" y="${f(bodyTop)}" width="${f(bodyW)}" height="${f(bodyH)}" rx="${f(s * 0.06)}" fill="${glyphColor}"/>` +
+      `<circle cx="${c}" cy="${f(bodyTop + bodyH * 0.4)}" r="${f(holeR)}" fill="${color}"/>` +
+      `<rect x="${f(c - holeR * 0.5)}" y="${f(bodyTop + bodyH * 0.4)}" width="${f(holeR)}" height="${f(bodyH * 0.35)}" fill="${color}"/>`;
+  }
+
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${s}" height="${s}">` +
+    `<rect x="0" y="0" width="${s}" height="${s}" rx="${f(radius)}" fill="${white}"/>` +
+    `<rect x="${f(edge)}" y="${f(edge)}" width="${f(inner)}" height="${f(inner)}" rx="${f(Math.max(0, radius - edge))}" fill="${color}"/>` +
+    mark + '</svg>';
 }
 
 // 形状の外側に付ける縁の幅(片側 px)。現在は警戒(warning)の白の縁のみ

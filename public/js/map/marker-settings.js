@@ -1,5 +1,5 @@
 // マーカー設定モジュール
-// 地図上の各マーカー(緊急ポイント/ルート/スポット/現在地点/移動記録関連/写真撮影地点等)の色・形状・サイズを
+// 地図上の各マーカー(緊急ポイント/ルート/スポット/通行止め/使用禁止施設/現在地点/移動記録関連/写真撮影地点等)の色・形状・サイズを
 // 設定UI(マーカーの設定モーダル)で編集し、localStorage に保存して地図へ反映する。
 
 import {
@@ -28,6 +28,8 @@ const STYLE_SETTERS = {
   spot: overlayStyleSetter('spot'),
   closureClosed: overlayStyleSetter('closureClosed'),
   closureDifficult: overlayStyleSetter('closureDifficult'),
+  facilityProhibited: overlayStyleSetter('facilityProhibited'),
+  facilityOther: overlayStyleSetter('facilityOther'),
   currentLocation: setCurrentLocationStyle,
   trackStart: setTrackStartStyle,
   trackCurrent: setTrackCurrentStyle,

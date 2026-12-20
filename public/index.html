@@ -568,12 +568,13 @@
                 <span class="info-value" id="versionMapdata">-</span>
               </div>
               <div class="info-row">
-                <span class="info-label" data-i18n="info.closuresVersion">通行止め・通行困難地点：</span>
+                <span class="info-label" data-i18n="info.closuresVersion">通行止め・使用禁止施設：</span>
                 <span class="info-value" id="versionClosures">-</span>
               </div>
               <!-- データ件数: ラベル行(1行目)+値行(2行目)の2行表・罫線なし(未読込は "-")。
                    右端は上の info-row の値の右端に合わせる。
-                   ポイント=緊急ポイント、ルート・スポット=ハイキングデータ、通行止め=反映中データ。 -->
+                   ポイント=緊急ポイント、ルート・スポット=ハイキングデータ、
+                   通行止め(通行止め・通行困難地点)・使用禁止施設=反映中の closures データ。 -->
               <table class="feature-counts-table" aria-label="データ件数" data-i18n-aria="info.ariaDataCounts">
                 <thead>
                   <tr>
@@ -581,6 +582,7 @@
                     <th data-i18n="info.countRoutes">ルート</th>
                     <th data-i18n="info.countSpots">スポット</th>
                     <th data-i18n="info.countClosures">通行止め</th>
+                    <th data-i18n="info.countFacilities">施設</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -589,6 +591,7 @@
                     <td id="countRoutes">-</td>
                     <td id="countSpots">-</td>
                     <td id="countClosures">-</td>
+                    <td id="countFacilities">-</td>
                   </tr>
                 </tbody>
               </table>

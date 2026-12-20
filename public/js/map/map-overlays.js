@@ -1,5 +1,5 @@
 // 地図に重ねる表示(オーバーレイ)の描画
-// - 緊急ポイント / ハイキング(ルート + スポット) / 通行止め・通行困難地点 の3つのレイヤー
+// - 緊急ポイント / ハイキング(ルート + スポット) / 通行止め・通行困難地点と使用禁止施設 の3つのレイヤー
 // - マーカーの設定によるスタイル(setOverlayStyle)と、ハイキングマップ表示での表示・非表示(setOverlaysVisible)
 // - ポップアップと、ルートを押したときに近くのポイントを優先する処理
 // - 場所を検索の対象にする地図データ(getSearchablePlaces)
@@ -13,7 +13,9 @@ import { escapeHtmlLines, formatLocalDate } from '../common/utils.js';
 // 地図データ(mapdata): 緊急ポイント・ルート・スポットを1本の FeatureCollection で受け取り、
 // properties.type で振り分けて2つのレイヤー(緊急ポイント / ハイキング)を作る。
 let mapdataGeoJSON = null;
-// 通行止め・通行困難地点(closures)
+// 通行止め・通行困難地点と使用禁止施設(closures)。1本の FeatureCollection に両方が入っており、
+// properties.type が facility のものが使用禁止施設、それ以外は通行止め地点
+// (施設の導入前に公開したデータには type が無いため、facility 以外はすべて通行止め地点とみなす)
 let closureGeoJSON = null;
 
 // マーカーの設定の種別(config.js の MARKER_TYPES の key)ごとのスタイル。未設定は null
@@ -22,7 +24,9 @@ const styles = {
   hikingRoute: null,
   spot: null,
   closureClosed: null,
-  closureDifficult: null
+  closureDifficult: null,
+  facilityProhibited: null,
+  facilityOther: null
 };
 
 // 通行止め・通行困難地点は kind でスタイルを分ける: closed(通行止め)=赤の通行止め(歩行者通行止め風) /
@@ -33,6 +37,22 @@ const CLOSURE_FALLBACK_STYLES = {
 };
 // kind → ポップアップ表示名の翻訳キー(表示名は i18n.js の辞書で管理)
 const CLOSURE_KIND_KEYS = { closed: 'closure.kindClosed', difficult: 'closure.kindDifficult' };
+
+// 使用禁止施設は kind でスタイルを分ける(MapPublisher・MapEditor の施設マーカーと同じ):
+// prohibited(使用禁止)=黄に黒の鍵 / other(その他)=橙に白の「!」。どちらも角の丸い正方形。
+// 色・形状は固定で、サイズのみマーカー設定で変更可能。
+const FACILITY_FALLBACK_STYLES = {
+  prohibited: { color: '#FACC15', shape: 'facilityLock', size: 14 },
+  other: { color: '#EA580C', shape: 'facilityExclamation', size: 14 }
+};
+// kind → ポップアップ表示名の翻訳キー
+const FACILITY_KIND_KEYS = { prohibited: 'facility.kindProhibited', other: 'facility.kindOther' };
+// 施設はスポットの位置に置かれるため、スポットより上に描く。Leaflet のマーカーは画面の上下位置で
+// 重なり順が決まり、同じ位置では後から地図に加えた方が上になる(地図データの更新でハイキングの
+// レイヤーを作り直すと、スポットが施設の上に来てしまう)。施設とスポットの座標は出力時の丸めで
+// 1m 未満ずれることがある(最大ズーム z18 で 2px ほど)ため、その分より大きく上げる。
+// 他のマーカーとの重なり順は、施設のすぐ下(この px 以内)にあるものと入れ替わるだけ
+const FACILITY_Z_OFFSET = 10;
 
 // 3つのレイヤー。data は描くデータ(無ければレイヤーを作らない)、build はレイヤーを作る関数。
 // 並びは表示する順(後から加えたものほど上に描かれる)
@@ -47,7 +67,9 @@ const OVERLAY_OF_STYLE = {
   hikingRoute: 'hiking',
   spot: 'hiking',
   closureClosed: 'closure',
-  closureDifficult: 'closure'
+  closureDifficult: 'closure',
+  facilityProhibited: 'closure',
+  facilityOther: 'closure'
 };
 
 // ===== データ・スタイル・表示の切替 =====
@@ -59,7 +81,7 @@ export function setMapdataGeoJSON(geojson) {
   rebuildOverlay('hiking');
 }
 
-// 通行止め・通行困難地点のデータを差し替える(扱いは setMapdataGeoJSON と同じ)
+// 通行止め・通行困難地点と使用禁止施設のデータを差し替える(扱いは setMapdataGeoJSON と同じ)
 export function setClosureGeoJSON(geojson) {
   closureGeoJSON = geojson;
   rebuildOverlay('closure');
@@ -167,8 +189,8 @@ function featurePopupHtml(p, title = '') {
   return lines.join('<br>');
 }
 
-function createPointMarker(latlng, style, className = 'custom-marker') {
-  return L.marker(latlng, { icon: buildMarkerIcon(style, { className }) });
+function createPointMarker(latlng, style, className = 'custom-marker', zIndexOffset = 0) {
+  return L.marker(latlng, { icon: buildMarkerIcon(style, { className }), zIndexOffset });
 }
 
 // ===== 緊急ポイント =====
@@ -185,11 +207,24 @@ function buildEmergencyLayer() {
   });
 }
 
-// ===== 通行止め・通行困難地点 =====
+// ===== 通行止め・通行困難地点と使用禁止施設 =====
+// 使用禁止施設の Feature か(published-data.js の件数でも使う)
+export function isFacilityFeature(feature) {
+  return feature?.properties?.type === 'facility';
+}
+
 function buildClosureLayer() {
   return L.geoJSON(closureGeoJSON, {
     filter: (feature) => feature.geometry?.type === 'Point',
     pointToLayer: (feature, latlng) => {
+      if (isFacilityFeature(feature)) {
+        // kind が other 以外(prohibited・不明)は使用禁止のスタイルで描く
+        // (MapPublisher・MapEditor と同じく、不正な kind は既定の使用禁止とみなす)
+        const style = feature.properties.kind === 'other'
+          ? (styles.facilityOther || FACILITY_FALLBACK_STYLES.other)
+          : (styles.facilityProhibited || FACILITY_FALLBACK_STYLES.prohibited);
+        return createPointMarker(latlng, style, 'custom-marker closure-marker', FACILITY_Z_OFFSET);
+      }
       // kind が difficult 以外(closed・不明)は通行止めスタイルで描画する
       const style = feature.properties?.kind === 'difficult'
         ? (styles.closureDifficult || CLOSURE_FALLBACK_STYLES.difficult)
@@ -198,7 +233,8 @@ function buildClosureLayer() {
     },
     onEachFeature: (feature, layer) => {
       // 解除予定日の経過判定を開いた時点の日付で行うため、内容は開くたびに組み立てる
-      layer.bindPopup(() => closurePopupHtml(feature.properties || {}));
+      const p = feature.properties || {};
+      layer.bindPopup(() => (isFacilityFeature(feature) ? facilityPopupHtml(p) : closurePopupHtml(p)));
     }
   });
 }
@@ -209,9 +245,24 @@ function closurePopupHtml(p) {
   const lines = [`<strong>${escapeHtmlLines(p.name ?? p.id ?? '')}</strong>`];
   if (kind) lines.push(escapeHtmlLines(kind));
   if (p.reason) lines.push(t('closure.popupReason', { reason: escapeHtmlLines(p.reason) }));
-  // 解除予定日(YYYY-MM-DD)。通行止め・通行困難のどちらにも付き得る。値があるときのみ。
-  // 予定日を過ぎても地点は消さず(解除の確認は運用側が行う)、過ぎている旨を添える。
-  // 端末の現地日付(YYYY-MM-DD)と文字列で比べる
+  pushReopenAndRest(lines, p);
+  return lines.join('<br>');
+}
+
+// 使用禁止施設のポップアップ。名称(スポットと同じ)の下に「使用禁止施設: 区分」を出し、
+// 通行止め地点と並んでいても施設だと見分けられるようにする(MapPublisher のポップアップと同じ項目)
+function facilityPopupHtml(p) {
+  const kind = t(FACILITY_KIND_KEYS[p.kind] || FACILITY_KIND_KEYS.prohibited);
+  const lines = [`<strong>${escapeHtmlLines(p.name ?? p.id ?? '')}</strong>`];
+  lines.push(t('facility.popupKind', { kind }));
+  pushReopenAndRest(lines, p);
+  return lines.join('<br>');
+}
+
+// ポップアップの解除予定日・備考・更新日の行(通行止め地点と使用禁止施設で共通)。
+// 解除予定日(YYYY-MM-DD)は値があるときのみ。予定日を過ぎても地点は消さず
+// (解除の確認は運用側が行う)、過ぎている旨を添える。端末の現地日付(YYYY-MM-DD)と文字列で比べる
+function pushReopenAndRest(lines, p) {
   if (p.reopenDate) {
     let reopen = t('closure.popupReopen', { date: escapeHtmlLines(p.reopenDate) });
     if (p.reopenDate < formatLocalDate(Date.now(), '-')) reopen += t('closure.popupReopenPassed');
@@ -219,7 +270,6 @@ function closurePopupHtml(p) {
   }
   if (p.note) lines.push(escapeHtmlLines(p.note));
   if (p.updatedAt) lines.push(t('closure.popupUpdated', { date: escapeHtmlLines(p.updatedAt) }));
-  return lines.join('<br>');
 }
 
 // ===== ハイキング(ルート+スポット) =====
@@ -312,7 +362,8 @@ function openRouteOrNearbyPoint(e, html) {
 }
 
 // 押した位置(コンテナ座標)に当たっているポイントのうち、一番近いものを返す(無ければ null)。
-// 対象はポップアップを持つマーカー(緊急ポイント・スポット・通行止め・通行困難地点)で、表示中のレイヤーのみ
+// 対象はポップアップを持つマーカー(緊急ポイント・スポット・通行止め・通行困難地点・使用禁止施設)で、表示中のレイヤーのみ。
+// 同じ距離なら先に調べたレイヤーが勝つため、スポットに重なる使用禁止施設は施設のポップアップが開く
 function findTappedPoint(containerPoint) {
   const map = getMap();
   let best = null;

@@ -538,12 +538,15 @@ const DICT = {
   'info.mapVersionNote': { ja: '（ダウンロード対象の地図指定）', en: '(Map tiles targeted for download)' },
   'info.mapdataVersion': { ja: 'ハイキングマップ：', en: 'Hiking Map:' },
   'info.mapdataVersionNote': { ja: '（緊急ポイント等を含む）', en: '(Includes emergency points, etc.)' },
-  'info.closuresVersion': { ja: '通行止め・通行困難地点：', en: 'Closed & Difficult Points:' },
+  // closures には通行止め・通行困難地点と使用禁止施設が入っている
+  'info.closuresVersion': { ja: '通行止め・使用禁止施設：', en: 'Closures & Closed Facilities:' },
   'info.ariaDataCounts': { ja: 'データ件数', en: 'Data counts' },
   'info.countPoints': { ja: 'ポイント', en: 'Points' },
   'info.countRoutes': { ja: 'ルート', en: 'Routes' },
   'info.countSpots': { ja: 'スポット', en: 'Spots' },
   'info.countClosures': { ja: '通行止め', en: 'Closures' },
+  // 使用禁止施設の件数。幅 360px の画面で表が収まるよう短くする(直上の行が「通行止め・使用禁止施設」)
+  'info.countFacilities': { ja: '施設', en: 'Facilities' },
   // バージョン履歴(見出し)。中身の文言は version-history.js
   'info.versionHistory': { ja: 'バージョン履歴', en: 'Version History' },
   'info.messages': { ja: 'メッセージ履歴', en: 'Message History' },
@@ -793,6 +796,8 @@ const DICT = {
   'markerType.spot': { ja: 'スポット', en: 'Spot' },
   'markerType.closureClosed': { ja: '通行止め地点', en: 'Closed Point' },
   'markerType.closureDifficult': { ja: '通行困難地点', en: 'Difficult Point' },
+  'markerType.facilityProhibited': { ja: '使用禁止施設', en: 'Closed Facility' },
+  'markerType.facilityOther': { ja: '使用禁止施設（その他）', en: 'Closed Facility (Other)' },
   'markerType.currentLocation': { ja: '現在地点', en: 'Current Location' },
   'markerType.trackStart': { ja: '移動記録開始点', en: 'Track Start Point' },
   'markerType.trackCurrent': { ja: '移動記録現在地点', en: 'Track Current Point' },
@@ -800,7 +805,7 @@ const DICT = {
   'markerType.photo': { ja: '写真撮影地点', en: 'Photo Point' },
 
   // マーカー形状(config.js の MARKER_SHAPES の value と一致)。
-  // line / noThoroughfare / warning は形状を変更できない種別の読み上げ用
+  // line / noThoroughfare / warning / facilityLock / facilityExclamation / camera は形状を変更できない種別の読み上げ用
   'markerShape.circle': { ja: '円', en: 'Circle' },
   'markerShape.square': { ja: '四角', en: 'Square' },
   'markerShape.triangle': { ja: '三角', en: 'Triangle' },
@@ -809,17 +814,26 @@ const DICT = {
   'markerShape.line': { ja: '線', en: 'Line' },
   'markerShape.noThoroughfare': { ja: '通行止め', en: 'No Thoroughfare' },
   'markerShape.warning': { ja: '警戒', en: 'Warning' },
+  'markerShape.facilityLock': { ja: '鍵', en: 'Lock' },
+  'markerShape.facilityExclamation': { ja: '感嘆符', en: 'Exclamation Mark' },
   'markerShape.camera': { ja: 'カメラ', en: 'Camera' },
 
   // ----- 通行止め・通行困難地点(closures) -----
   // 本アプリは表示専用のため、マップのポップアップで使う文言
   // (kind 表示・理由・解除予定・更新日)のみを持つ。
+  // 解除予定・更新日は使用禁止施設のポップアップでも使う
   'closure.kindClosed': { ja: '通行止め', en: 'Closed' },
   'closure.kindDifficult': { ja: '通行困難', en: 'Difficult to pass' },
   'closure.popupReason': { ja: '理由: {reason}', en: 'Reason: {reason}' },
   'closure.popupReopen': { ja: '解除予定: {date}', en: 'Expected to Reopen: {date}' },
   'closure.popupReopenPassed': { ja: '（予定日を過ぎています）', en: ' (date has passed)' },
-  'closure.popupUpdated': { ja: '更新日: {date}', en: 'Updated: {date}' }
+  'closure.popupUpdated': { ja: '更新日: {date}', en: 'Updated: {date}' },
+
+  // ----- 使用禁止施設(closures に同居する type=facility) -----
+  // ポップアップの2行目「使用禁止施設: {区分}」と、区分(kind)の表示名
+  'facility.popupKind': { ja: '使用禁止施設: {kind}', en: 'Closed Facility: {kind}' },
+  'facility.kindProhibited': { ja: '使用禁止', en: 'Out of use' },
+  'facility.kindOther': { ja: 'その他', en: 'Other' }
 };
 
 // 翻訳文字列を返す。params は {name} 形式のプレースホルダを置換する。
