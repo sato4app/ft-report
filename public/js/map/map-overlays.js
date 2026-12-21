@@ -25,8 +25,7 @@ const styles = {
   spot: null,
   closureClosed: null,
   closureDifficult: null,
-  facilityProhibited: null,
-  facilityOther: null
+  facilityProhibited: null
 };
 
 // 通行止め・通行困難地点は kind でスタイルを分ける: closed(通行止め)=赤の通行止め(歩行者通行止め風) /
@@ -48,11 +47,18 @@ const CLOSURE_REASON_KEYS = {
 
 // 使用禁止施設は kind でスタイルを分ける(MapPublisher・MapEditor の施設マーカーと同じ):
 // prohibited(使用禁止)=黄に黒の鍵 / other(その他)=橙に白の「!」。どちらも角の丸い正方形。
-// 色・形状は固定で、サイズのみマーカー設定で変更可能。
+// 色・形状は固定で、サイズのみマーカー設定の「使用禁止施設」の行で変更可能。
+// その他は当面運用しないためマーカー設定に行が無い(2026-12-21〜)。誤って公開されたときに気づけるよう地図には描き、
+// 大きさは「使用禁止施設」の行に合わせる(facilityOtherStyle)
 const FACILITY_FALLBACK_STYLES = {
   prohibited: { color: '#FACC15', shape: 'facilityLock', size: 14 },
   other: { color: '#EA580C', shape: 'facilityExclamation', size: 14 }
 };
+// 使用禁止施設(その他)のスタイル: 色・形状は固定、サイズは「使用禁止施設」の設定と同じ
+function facilityOtherStyle() {
+  const size = (styles.facilityProhibited || FACILITY_FALLBACK_STYLES.prohibited).size;
+  return { ...FACILITY_FALLBACK_STYLES.other, size };
+}
 // kind → ポップアップ表示名の翻訳キー
 const FACILITY_KIND_KEYS = { prohibited: 'facility.kindProhibited', other: 'facility.kindOther' };
 // 施設はスポットの位置に置かれるため、スポットより上に描く。Leaflet のマーカーは画面の上下位置で
@@ -76,8 +82,7 @@ const OVERLAY_OF_STYLE = {
   spot: 'hiking',
   closureClosed: 'closure',
   closureDifficult: 'closure',
-  facilityProhibited: 'closure',
-  facilityOther: 'closure'
+  facilityProhibited: 'closure'
 };
 
 // ===== データ・スタイル・表示の切替 =====
@@ -231,7 +236,7 @@ function buildClosureLayer() {
         // kind が other 以外(prohibited・不明)は使用禁止のスタイルで描く
         // (MapPublisher・MapEditor と同じく、不正な kind は既定の使用禁止とみなす)
         const style = feature.properties.kind === 'other'
-          ? (styles.facilityOther || FACILITY_FALLBACK_STYLES.other)
+          ? facilityOtherStyle()
           : (styles.facilityProhibited || FACILITY_FALLBACK_STYLES.prohibited);
         return createPointMarker(latlng, style, 'custom-marker closure-marker', FACILITY_Z_OFFSET);
       }

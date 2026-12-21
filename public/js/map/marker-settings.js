@@ -29,7 +29,6 @@ const STYLE_SETTERS = {
   closureClosed: overlayStyleSetter('closureClosed'),
   closureDifficult: overlayStyleSetter('closureDifficult'),
   facilityProhibited: overlayStyleSetter('facilityProhibited'),
-  facilityOther: overlayStyleSetter('facilityOther'),
   currentLocation: setCurrentLocationStyle,
   trackStart: setTrackStartStyle,
   trackCurrent: setTrackCurrentStyle,

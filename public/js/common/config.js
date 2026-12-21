@@ -199,12 +199,11 @@ export const MARKER_TYPES = [
     locked: ['color', 'shape'], note: 1 },
   { key: 'closureDifficult', color: '#FACC15', shape: 'warning', size: 20,
     locked: ['color', 'shape'], note: 1 },
-  // 使用禁止施設(closures に同居する type=facility。スポットの位置に置かれる)。kind=prohibited / other に対応
-  // 形は MapPublisher・MapEditor の施設マーカーと同じ角の丸い正方形に記号:
-  // 使用禁止=黄に黒の鍵、その他=橙に白の「!」
+  // 使用禁止施設(closures に同居する type=facility。スポットの位置に置かれる)。kind=prohibited に対応
+  // 形は MapPublisher・MapEditor の施設マーカーと同じ角の丸い正方形に記号: 使用禁止=黄に黒の鍵。
+  // 区分「その他」(kind=other)は当面運用しないため、設定の行を設けない(2026-12-21 の利用者の決定)。
+  // 誤って公開されたときに気づけるよう地図には描く(橙に白の「!」。大きさはこの行のサイズ。map-overlays.js)
   { key: 'facilityProhibited', color: '#FACC15', shape: 'facilityLock', size: 14,
-    locked: ['color', 'shape'], note: 1 },
-  { key: 'facilityOther', color: '#EA580C', shape: 'facilityExclamation', size: 14,
     locked: ['color', 'shape'], note: 1 },
   // 現在地点(「現在地点をマーカー表示」で出す青丸)。
   // 既定値はマーカー設定に入れる前の見た目(青の丸・白の縁を含む直径16px)に合わせる
@@ -222,8 +221,8 @@ export const MARKER_TYPES = [
 
 // マーカー形状の選択肢(設定UIのドロップダウン)。
 // 表示名は i18n.js の辞書で管理する(キーは markerShape.<value> で導出)。
-// 形状を変更できない種別だけが使う形状(line / noThoroughfare / warning / facilityLock / facilityExclamation / camera)は
-// 選択肢に含めない。
+// 形状を変更できない種別だけが使う形状(line / noThoroughfare / warning / facilityLock / camera)と、
+// 設定の行が無い使用禁止施設(その他)の形状(facilityExclamation)は選択肢に含めない。
 export const MARKER_SHAPES = ['circle', 'square', 'triangle', 'diamond', 'star'];
 
 // 設定UIのドロップダウンを開いたときに、名称の前に付ける記号(例: ● 円)。

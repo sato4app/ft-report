@@ -797,7 +797,6 @@ const DICT = {
   'markerType.closureClosed': { ja: '通行止め地点', en: 'Closed Point' },
   'markerType.closureDifficult': { ja: '通行困難地点', en: 'Difficult Point' },
   'markerType.facilityProhibited': { ja: '使用禁止施設', en: 'Closed Facility' },
-  'markerType.facilityOther': { ja: '使用禁止施設（その他）', en: 'Closed Facility (Other)' },
   'markerType.currentLocation': { ja: '現在地点', en: 'Current Location' },
   'markerType.trackStart': { ja: '移動記録開始点', en: 'Track Start Point' },
   'markerType.trackCurrent': { ja: '移動記録現在地点', en: 'Track Current Point' },
@@ -805,7 +804,7 @@ const DICT = {
   'markerType.photo': { ja: '写真撮影地点', en: 'Photo Point' },
 
   // マーカー形状(config.js の MARKER_SHAPES の value と一致)。
-  // line / noThoroughfare / warning / facilityLock / facilityExclamation / camera は形状を変更できない種別の読み上げ用
+  // line / noThoroughfare / warning / facilityLock / camera は形状を変更できない種別の読み上げ用
   'markerShape.circle': { ja: '円', en: 'Circle' },
   'markerShape.square': { ja: '四角', en: 'Square' },
   'markerShape.triangle': { ja: '三角', en: 'Triangle' },
@@ -815,7 +814,6 @@ const DICT = {
   'markerShape.noThoroughfare': { ja: '通行止め', en: 'No Thoroughfare' },
   'markerShape.warning': { ja: '警戒', en: 'Warning' },
   'markerShape.facilityLock': { ja: '鍵', en: 'Lock' },
-  'markerShape.facilityExclamation': { ja: '感嘆符', en: 'Exclamation Mark' },
   'markerShape.camera': { ja: 'カメラ', en: 'Camera' },
 
   // ----- 通行止め・通行困難地点(closures) -----
