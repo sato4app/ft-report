@@ -54,7 +54,7 @@ export function validateGeoJSON(data, dataset) {
       if (err) return err;
     }
 
-    // 日付プロパティは YYYY-MM-DD の実在する日付であること(値があるときのみ。closures の reopenDate)
+    // 日付プロパティは YYYY-MM-DD の実在する日付であること(値があるときのみ。closures の startDate・reopenDate)
     for (const key of dataset.dateProps ?? []) {
       if (props[key] == null) continue;
       if (!isValidDate(props[key])) {

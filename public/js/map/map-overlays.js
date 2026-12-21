@@ -1,5 +1,6 @@
 // 地図に重ねる表示(オーバーレイ)の描画
 // - 緊急ポイント / ハイキング(ルート + スポット) / 通行止め・通行困難地点と使用禁止施設 の3つのレイヤー
+//   (通行止め・使用禁止施設は、規制開始日を迎えたものだけを描く。hasRestrictionStarted)
 // - マーカーの設定によるスタイル(setOverlayStyle)と、ハイキングマップ表示での表示・非表示(setOverlaysVisible)
 // - ポップアップと、ルートを押したときに近くのポイントを優先する処理
 // - 場所を検索の対象にする地図データ(getSearchablePlaces)
@@ -17,6 +18,9 @@ let mapdataGeoJSON = null;
 // properties.type が facility のものが使用禁止施設、それ以外は通行止め地点
 // (施設の導入前に公開したデータには type が無いため、facility 以外はすべて通行止め地点とみなす)
 let closureGeoJSON = null;
+// 通行止め・使用禁止施設のレイヤーを作った日(端末の現地日付 YYYY-MM-DD)。規制開始日(startDate)を
+// 迎えたかの判定に使った日付で、日付が変わっていたらレイヤーを作り直す(refreshClosureOverlayIfDateChanged)
+let closureLayerDate = '';
 
 // マーカーの設定の種別(config.js の MARKER_TYPES の key)ごとのスタイル。未設定は null
 const styles = {
@@ -107,10 +111,13 @@ export function setOverlayStyle(key, style) {
   rebuildOverlay(OVERLAY_OF_STYLE[key]);
 }
 
-// 3つのレイヤーをまとめて表示/非表示にする(ハイキングマップ表示では表示、起動時画面では非表示)
+// 3つのレイヤーをまとめて表示/非表示にする(ハイキングマップ表示では表示、起動時画面では非表示)。
+// 表示するときは、前に作ってから日付が変わっていれば通行止め・使用禁止施設を作り直してから出す
+// (開いたままの端末でも、規制開始日を迎えた地点がハイキングマップ表示に入ったときに出るように)
 export function setOverlaysVisible(visible) {
   const map = getMap();
   if (!map) return;
+  if (visible) refreshClosureOverlayIfDateChanged();
   for (const { layer } of Object.values(overlays)) {
     if (!layer) continue;
     if (visible) layer.addTo(map);
@@ -228,9 +235,36 @@ export function isFacilityFeature(feature) {
   return feature?.properties?.type === 'facility';
 }
 
+// 規制が始まっているか(規制開始日 startDate が無い、または today 以前なら true)。
+// 規制開始日が未来の地点・施設は、その日になるまで地図に描かない(運用側が規制の始まる前から公開しておけるように)。
+// 日付は端末の現地日付と YYYY-MM-DD どうしの文字列で比べる。形式の違う値は判定できないため描く
+// (安全情報なので、出し損ねるより早めに出す方に倒す。公開API も YYYY-MM-DD 以外は受け付けない)
+const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+function hasRestrictionStarted(feature, today) {
+  const start = feature.properties?.startDate;
+  if (typeof start !== 'string' || !DATE_PATTERN.test(start)) return true;
+  return start <= today;
+}
+
+// 前にレイヤーを作ってから日付が変わっていたら、通行止め・使用禁止施設のレイヤーを作り直す
+// (規制開始日を迎えた地点・施設を出すため)。表示中かどうかは作り直した後も保つ
+function refreshClosureOverlayIfDateChanged() {
+  if (!closureGeoJSON || closureLayerDate === formatLocalDate(Date.now(), '-')) return;
+  rebuildOverlay('closure');
+}
+
+// アプリを開いたまま日付をまたいでも、前面に戻ったとき(ホーム画面から開き直したときなど)に
+// 規制開始日を迎えた地点・施設が出るようにする
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') refreshClosureOverlayIfDateChanged();
+});
+
 function buildClosureLayer() {
+  const today = formatLocalDate(Date.now(), '-');
+  closureLayerDate = today;
   return L.geoJSON(closureGeoJSON, {
-    filter: (feature) => feature.geometry?.type === 'Point',
+    // 点以外と、規制開始日を迎えていない地点・施設は描かない
+    filter: (feature) => feature.geometry?.type === 'Point' && hasRestrictionStarted(feature, today),
     pointToLayer: (feature, latlng) => {
       if (isFacilityFeature(feature)) {
         // kind が other 以外(prohibited・不明)は使用禁止のスタイルで描く

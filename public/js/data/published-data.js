@@ -113,7 +113,8 @@ export function getClosureVersion() {
 }
 
 // 現在表示中の通行止め・通行困難地点と使用禁止施設の件数(未取得はどちらも null)。データ件数表示で使用。
-// closures には両方が入っているため、type が facility のものを施設、それ以外を通行止め地点として数える
+// closures には両方が入っているため、type が facility のものを施設、それ以外を通行止め地点として数える。
+// 規制開始日(startDate)を迎えていないため地図に描いていないものも数える(届いたデータの件数)
 export function getClosureCounts() {
   if (!active.closures) return { closures: null, facilities: null };
   const features = active.closures.features;

@@ -33,8 +33,9 @@ export const DATASETS = {
     previousPath: 'closures/previous.geojson',
     geometryTypes: ['Point'],
     featureTypes: null,      // properties.type は問わない
-    // 日付(YYYY-MM-DD)で持つプロパティ。値があるときだけ形式を検査する(§6.3)
-    dateProps: ['reopenDate']
+    // 日付(YYYY-MM-DD)で持つプロパティ。値があるときだけ形式を検査する(§6.3)。
+    // startDate(規制開始日)は利用者アプリが今日と文字列で比べて表示を決めるため、形式を揃える(契約 3.5〜)
+    dateProps: ['startDate', 'reopenDate']
   },
   // オフライン地図のダウンロード対象タイル一覧(GeoJSON ではない)
   tiles: {

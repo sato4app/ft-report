@@ -1,6 +1,6 @@
 # 箕面ハイキングマップ 機能仕様書
 
-**バージョン:** 2026.136
+**バージョン:** 2026.137
 **最終更新日:** 2026年12月21日
 
 ---
@@ -115,7 +115,7 @@ minoh-hiking/
 ├── LICENSE                     # MIT License
 └── docs/
     ├── funcspec-202612.md      # 機能仕様書（本書）
-    ├── publish-api-202612.md   # 公開API 仕様書（契約バージョン 3.4・API の正本）
+    ├── publish-api-202612.md   # 公開API 仕様書（契約バージョン 3.5・API の正本）
     ├── deployGuide-202612.md   # デプロイ手順書
     ├── licenseGuide-202611.md  # 他リポジトリへの MIT License 追加手順（全リポジトリ共通）
     ├── UsersGuide-202612.md    # 利用者の手引
@@ -498,7 +498,8 @@ minoh-hiking/
     ポイント＝`ポイントGPS`、ルート＝`route`、スポット＝`spot`（ルート中間点は数えない）、
     通行止め＝表示中の通行止め・通行困難地点、施設＝表示中の使用禁止施設。通行止めと施設は同じ `closures` に
     入っているため、`type` が `facility` のものを施設、それ以外を通行止めとして数える（`published-data.js` の
-    `getClosureCounts`）。5列が幅 360px の画面に収まるよう、施設の見出しは「施設」と短くし、列の間隔を
+    `getClosureCounts`）。規制開始日（`startDate`）を迎えていないため地図に出していない地点・施設も数える
+    （届いたデータの件数。→ [10.2](#102-通行止め通行困難地点の表示)）。5列が幅 360px の画面に収まるよう、施設の見出しは「施設」と短くし、列の間隔を
     0.6rem にしている（2026.133 までは4列・0.9rem）。
 - 値は開いた時点のものを反映する（閉じている間に裏で更新はしない）。
 - 開いた時点で**地図タイル**の更新有無を確認し、新しければ「地図データのダウンロード」からの
@@ -2026,7 +2027,7 @@ QRコードにして表示し、その下に URL 文字列も並べる。近く�
 MapPublisher（別リポジトリ）が公開したものを取得して描画する。
 
 > **API の契約と配信データの形式（公開スキーマ）の正本は
-> [`publish-api-202612.md`](publish-api-202612.md)（契約バージョン 3.4）である。**
+> [`publish-api-202612.md`](publish-api-202612.md)（契約バージョン 3.5）である。**
 > 本書に仕様を書き写さず、依存している項目だけを以下に記す。二重管理は必ずズレるため。
 
 | データセット | 内容 | version 形式 |
@@ -2076,6 +2077,18 @@ version は送信側（MapPublisher）が決め、サーバーは形式と重複
   通行困難地点（difficult）＝黄色の警戒（20px）**。色・形状は固定で、サイズのみマーカー設定で変更できる（→ 7章）。
   `kind` が `difficult` 以外（未指定・不明を含む）は通行止めスタイルで描画する。
 - 通行止め・通行困難地点のマーカーには**影**（CSS `drop-shadow`）を付け、等高線の多い所でも地図から浮いて見えるようにする。
+- **規制開始日（`startDate`。2026.137〜）**: 通行止め・通行困難地点と使用禁止施設は、規制開始日を迎えるまで地図に出さない
+  （運用側が規制の始まる前から公開しておけば、当日以降に開いた端末から表示される。MapEditor の「規制開始」で設定する）。
+  - 端末の現地日付（`YYYY-MM-DD`）と文字列で比べ、`startDate` が今日以前、または無いものを描く（`map-overlays.js` の
+    `hasRestrictionStarted`）。`YYYY-MM-DD` でない値は判定できないため描く（安全情報なので、出し損ねるより早めに出す方に倒す。
+    公開API も形式違いは受け付けない。正本 §6.3）。
+  - 判定はレイヤーを作るときに行い、作った日を控えておく。日付が変わっていたら、**ハイキングマップ表示に入るとき**
+    （`setOverlaysVisible(true)`）と**アプリが前面に戻ったとき**（`visibilitychange`）に作り直す。アプリを開いたまま
+    日付をまたいだ端末でも、規制開始日を迎えた地点がこれらのときに出る（ハイキングマップ表示のまま画面を点け続けて
+    日付をまたいだときは、次に前面に戻るかハイキングマップ表示に入り直すまで出ない）。
+  - 規制開始日はポップアップには出さない（表示されている地点はすでに規制が始まっているため）。
+  - 「バージョン情報」の件数には、規制開始前で地図に出していないものも含める（→ [3.6](#36-バージョン情報)）。
+  - 規制開始日に対応する前の版（アプリシェル `app-shell-2026-12-21.1` まで）は `startDate` を無視し、公開した時点から表示する。
 - マーカーのポップアップに、名称・種別・理由（`reason`）・解除予定（`reopenDate`）・
   補足（`note`）・更新日（`updatedAt`）を表示する（すべて `escapeHtmlLines` で XSS 対策。
   値に改行があれば、ポップアップでもそこで改行する）。
@@ -2147,7 +2160,10 @@ version は送信側（MapPublisher）が決め、サーバーは形式と重複
   施設のポップアップに「使用禁止施設: 区分」が出る／マーカー設定に「使用禁止施設（その他）」の行が無く、
   「使用禁止施設」のサイズが両方の区分（黄の鍵・橙の「!」）に効く／旧版で「使用禁止施設（その他）」を変えていた端末でも
   その他の施設が「使用禁止施設」の大きさで出て、次に設定を保存すると保存値から `facilityOther` が消える／
-  `type` の無い旧形式の地点は通行止めとして描かれる／バージョン情報の通行止めと施設の件数が別々に出る。
+  `type` の無い旧形式の地点は通行止めとして描かれる／バージョン情報の通行止めと施設の件数が別々に出る／
+  規制開始日（`startDate`）が明日以降の地点・施設は出ず、今日・過去・無し・形式違いの値は出る（件数には含まれる）／
+  開いたまま日付を進めて（DevTools のセンサーや Playwright の `page.clock.setFixedTime`）、前面に戻す・ハイキングマップ表示に
+  入り直すと、その日に始まる地点が出る。同じ日のうちは作り直さない。
 - **更新判定**: 公開後に開き直すと新 version と新件数が出る／**開いたままでも、起動時画面のボタンを
   タップすると新 version と新件数が出る**（再読み込みは起きない）／同じ version のままのときは
   本体を取りに行かない（DevTools の Network で `/api/manifest` だけが出て `/api/mapdata` が出ないこと）／
@@ -2199,15 +2215,17 @@ FeatureCollection。各 Feature は Point。通行止め・通行困難地点と
 
 | type | プロパティ |
 |------|-----------|
-| `closure`（無いものも通行止め地点として扱う） | `id` / `name` / `englishName` / `kind`（`closed` / `difficult`）／`reason` / `note` / `relatedRoute` / `reopenDate` / `updatedAt` |
-| `facility`（使用禁止施設） | `id` / `name` / `englishName` / `spotId` / `kind`（`prohibited` / `other`）／`note` / `reopenDate` / `updatedAt` |
+| `closure`（無いものも通行止め地点として扱う） | `id` / `name` / `englishName` / `kind`（`closed` / `difficult`）／`reason` / `note` / `relatedRoute` / `startDate` / `reopenDate` / `updatedAt` |
+| `facility`（使用禁止施設） | `id` / `name` / `englishName` / `spotId` / `kind`（`prohibited` / `other`）／`note` / `startDate` / `reopenDate` / `updatedAt` |
 
 - 定義は正本 [`publish-api-202612.md`](publish-api-202612.md) §3.3（通行止め地点 §3.3.1・使用禁止施設 §3.3.2。
-  契約 3.4 で使用禁止施設の定義と、両方の `englishName` を足した）を参照。本表は表示側が依存している項目の一覧。
+  契約 3.4 で使用禁止施設の定義と、両方の `englishName` を足した。契約 3.5 で両方の規制開始日 `startDate` を足した）を参照。
+  本表は表示側が依存している項目の一覧。
 - 公開API は closures の `type` を検査しない（`api/_lib/datasets.js` の `featureTypes: null`）ため、施設の導入前に
   公開した `type` の無い地点も受け付ける。
 
-- 公開されたファイル内の**全地点をそのまま描画**する（公開/非公開の出し分けは行わない）。
+- 公開されたファイル内の地点は、規制開始日（`startDate`）を迎えたものを**すべて描画**する（公開/非公開の出し分けは行わない。
+  規制開始日の扱いは → [10.2](#102-通行止め通行困難地点の表示)）。
 - 一部解除は「その地点を含まない geojson を公開」、全解除は「0 件の geojson を公開」で行う（全置換）。
 
 ### 11.3 配信データに含まれないもの
@@ -2561,3 +2579,4 @@ config.js の `INSTALL_BANNER_OFF_KEY` / `INSTALLED_AS_APP_KEY`、アプリシ�
 | 2026-12-20 | 2026.134 | **使用禁止施設を地図に表示するようにした**（→ [3.3](#33-オーバーレイレイヤー)・[3.6](#36-バージョン情報)・[7章](#7-マーカー設定機能)・[10.2](#102-通行止め通行困難地点の表示)・[11.2](#112-通行止め通行困難地点公開api-closures)）。MapPublisher が `closures` に使用禁止施設（`type: facility`。MapEditor が通行止め地点と1つのファイルで出力する）を含めて公開するようになったため、通行止め・通行困難地点と同じ層に描く。形は MapPublisher・MapEditor の施設マーカーと同じ角の丸い正方形で、使用禁止（`prohibited`）は黄に黒の鍵、その他（`other`）は橙に白の「!」（`marker-icons.js` に形状 `facilityLock` / `facilityExclamation` を追加）。施設はスポットの位置に置かれるため、重なり順を上げてスポットより上に描く。ポップアップは名称・「使用禁止施設: 区分」・解除予定・補足・更新日。マーカーの設定に「使用禁止施設」（使用禁止）と「使用禁止施設（その他）」の2行を通行困難地点の下に足した（`facilityProhibited` / `facilityOther`。色と形状は変更不可 (*1)、既定サイズはどちらも 14px）。「使用禁止施設（その他）」が「その／他」で折り返さないよう、種別名は空白や括弧の前で折り返すようにした（`.marker-label` に `word-break: keep-all`）。バージョン情報は、見出しを「通行止め・使用禁止施設」に改め、件数の表に「施設」の列を足した（通行止めの件数から施設を除く。5列が幅 360px に収まるよう列の間隔を 0.9rem → 0.6rem）。i18n に `markerType.facilityProhibited`・`markerType.facilityOther`・`markerShape.facilityLock`・`markerShape.facilityExclamation`・`facility.popupKind`・`facility.kindProhibited`・`facility.kindOther`・`info.countFacilities` を足し（335 キー）、`info.closuresVersion` を改めた。使用禁止施設は公開API の正本（[`publish-api-202612.md`](publish-api-202612.md)）にまだ定義が無い（公開API は closures の `type` を検査しないため受け付けている）。アプリシェル `app-shell-2026-12-20.2` |
 | 2026-12-20 | 2026.135 | **通行止め・通行困難地点の理由と、通行止め地点・使用禁止施設の名称を英語に対応した**（→ [3.3](#33-オーバーレイレイヤー)・[3.7](#37-情報言語モーダル)・[10.2](#102-通行止め通行困難地点の表示)・[10.4](#104-動作確認の要点)・[11.2](#112-通行止め通行困難地点公開api-closures)・[14章](#14-制限事項)）。理由は MapEditor の登録理由の選択肢（工事・倒木・落石・その他）と同じ4つを辞書で訳し（English では `Construction` / `Fallen tree` / `Rockfall` / `Other`）、選択肢に無い値は配信データのまま出す（`map-overlays.js` の `CLOSURE_REASON_KEYS`）。名称は、配信データに英語名（`englishName`。公開API 契約 3.4）があれば地図データ（緊急ポイント・ルート・スポット）と同じく、表示言語の名称を太字で、もう一方の言語の名称を下の行に小さく出す（`closureNameHtml` が `featurePopupHtml` を使う）。英語名が無ければ日本語の名称だけを出し、名称がどちらも無ければ `id` を出す（今までは `name` が空文字だと空の太字になっていた）。英語名は、通行止め地点は MapEditor の登録地点の「英語名」欄で入れ、使用禁止施設は MapEditor が基点のスポットの英語名を写す。MapPublisher はどちらも `englishName` を公開する。補足（`note`）は当面英語に対応しない（2026-12-20 の利用者の決定）。i18n に `closure.reasonConstruction`・`closure.reasonFallenTree`・`closure.reasonRockfall`・`closure.reasonOther` を足した（339 キー）。公開API の正本 [`publish-api-202612.md`](publish-api-202612.md) を契約 3.4 とし（3.3 は tiles の `tileset` に充てている）、使用禁止施設の定義と `englishName` を足した（API の実装は変更なし）。アプリシェル `app-shell-2026-12-20.3` |
 | 2026-12-21 | 2026.136 | **マーカー設定から「使用禁止施設（その他）」の行を外した**（→ [7.1](#71-設定対象種別と既定値)・[7.2](#72-マーカー形状)・[7.3](#73-設定の永続化と反映)・[10.2](#102-通行止め通行困難地点の表示)・[10.4](#104-動作確認の要点)）。区分「その他」は当面運用しないため（2026-12-21 の利用者の決定）。誤って「その他」で公開されたときに気づけるよう、地図には今までどおり橙に白の「!」で描き、大きさは「使用禁止施設」の行に合わせる（`facilityOtherStyle`）。気づいたら MapEditor で区分を直して再公開する。保存値に残った `facilityOther` は読み込まず、次に設定を保存したときに消える（置き換えの段階は増やさない）。i18n から `markerType.facilityOther`・`markerShape.facilityExclamation` を外した（337 キー）。アプリシェル `app-shell-2026-12-21.1` |
+| 2026-12-21 | 2026.137 | **通行止め・通行困難地点と使用禁止施設を、規制開始日を迎えるまで地図に出さないようにした**（→ [3.6](#36-バージョン情報)・[10.2](#102-通行止め通行困難地点の表示)・[10.4](#104-動作確認の要点)・[11.2](#112-通行止め通行困難地点公開api-closures)）。MapEditor が登録地点・登録施設に「規制開始」（`startDate`・`YYYY-MM-DD`・任意）を加え、MapPublisher がそれを公開するようになったため。端末の現地日付と文字列で比べ、`startDate` が今日以前・無し・形式違いのものを描く（`map-overlays.js` の `hasRestrictionStarted`）。レイヤーを作った日を控え、日付が変わっていたらハイキングマップ表示に入るときと前面に戻ったとき（`visibilitychange`）に作り直す（`refreshClosureOverlayIfDateChanged`）。バージョン情報の件数は規制開始前のものも含める。公開API は契約 3.5 とし、`startDate` の形式を `reopenDate` と同じく検証する（`api/_lib/datasets.js` の `dateProps`。正本 §1.3・§3.3・§6.3）。i18n の変更なし。アプリシェル `app-shell-2026-12-21.2` |
