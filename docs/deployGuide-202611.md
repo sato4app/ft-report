@@ -4,7 +4,7 @@
 **最終更新日:** 2026年11月22日
 **対象:** 運用・開発担当者
 **関連:**
-[機能仕様 `funcspec-202611.md`](funcspec-202611.md) /
+[機能仕様 `funcspec-202612.md`](funcspec-202612.md) /
 [公開API 仕様 `publish-api-202611.md`](publish-api-202611.md)
 
 ---

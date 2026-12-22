@@ -26,7 +26,7 @@ import { readLocal, writeLocal } from '../common/storage.js';
 import { formatLocalDate } from '../common/utils.js';
 import { on, closeModal, setModalHooks } from '../common/ui.js';
 import {
-  closeLayerPanel, saveMapToggles, setToggleStatus, buildStatCell, buildStatPair, noteButtonShownFromPanel
+  closeLayerPanel, saveMapToggles, setToggleStatus, buildStatCell, buildStatPair
 } from '../map/layer-panel.js';
 import {
   defaultExportName, writeExportSeq, openExportNameModal, readExportName, downloadBlob
@@ -153,8 +153,6 @@ function onTrackToggleChange(e) {
   // 記録開始・停止ボタンの表示を切替。
   // 現在地の監視は「現在地点をマーカー表示」等のトグルが管理するため、ここでは触らない。
   updateTrackButtonState(isOn);
-  // ボタンは ≡ の下に出てパネルに隠れるため、オンにしたときと、パネルを閉じたときに一瞬目立たせる
-  if (isOn) noteButtonShownFromPanel(el.btnTrackToggle);
   // パネルの統計表・ボタン行も、トグル ON のときだけ出す
   updateTrackPanel();
 }

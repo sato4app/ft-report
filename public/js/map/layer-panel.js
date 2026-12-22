@@ -1,6 +1,5 @@
 // 表示設定パネル(ハイキングマップ表示のメニュー ≡)
 // - パネルの開閉
-// - パネルのトグルで出したボタンを、パネルを閉じたときに目立たせる(noteButtonShownFromPanel)
 // - パネル内のトグルの状態の保存・復元
 // - 移動経路・写真の統計の表示部品と、トグルの右に添える「未出力あり/出力済み」
 import { MAP_TOGGLES_KEY } from '../common/config.js';
@@ -20,54 +19,6 @@ export function setLayerPanelOpen(open) {
 // 閉じる(読み込んだもの・開いた写真などが見えるように、パネルを片付けるとき)
 export function closeLayerPanel() {
   panel.hidden = true;
-}
-
-// ===== パネルのトグルで出したボタンを目立たせる =====
-// 記録開始/停止ボタン・カメラボタンは ≡ の下に出るため、パネルを開いている間はパネルに隠れ、
-// トグルをオンにしてもボタンが出たことが見えない。そこで、ボタンを一瞬だけ目立たせる
-// (.is-attention。2 回ふくらみ、まわりに緑の輪が広がる。動きは style.css の btn-attention)のを、次の 2 回行う。
-// - オンにしたとき: ボタンはパネルの下だが、ふくらみと輪はパネルの右の縁の外(画面の端との間)と
-//   ≡ との間からのぞくので、パネルの裏で何かが出たことが分かる
-// - パネルが閉じたとき(≡・地図のタップ・画面の切替など、閉じ方は問わない): 出たボタンそのものを見せる。
-//   閉じるまでにトグルをオフに戻した・画面を離れた・カメラが使えない端末で出なかった、のときは何もしない
-const attentionButtons = new Set();
-const ATTENTION_CLASS = 'is-attention';
-
-// トグルをオンにしてボタンを出したときに呼ぶ(track-ui.js / photo-ui.js から)
-export function noteButtonShownFromPanel(button) {
-  if (!button) return;
-  playAttention(button);
-  if (!panel.hidden) attentionButtons.add(button);
-}
-
-// 見えているか(hidden の要素や、隠れた画面の中の要素は矩形を持たない)
-function isShown(elem) {
-  return !elem.hidden && elem.getClientRects().length > 0;
-}
-
-function playAttention(button) {
-  if (!isShown(button)) return;
-  // 続けて呼ばれたときも最初から動かすため、いったん外して描き直させてから付け直す
-  button.classList.remove(ATTENTION_CLASS);
-  void button.offsetWidth;
-  button.classList.add(ATTENTION_CLASS);
-  const done = (e) => {
-    if (e.target !== button || !e.animationName.startsWith('btn-attention')) return;
-    button.classList.remove(ATTENTION_CLASS);
-    button.removeEventListener('animationend', done);
-  };
-  button.addEventListener('animationend', done);
-}
-
-// パネルが閉じたら、覚えておいたボタンを目立たせる。閉じる処理はあちこちにあるため、
-// hidden 属性の変化を見る(変化の知らせは閉じる処理を終えた後に届くので、画面の切替なども済んでいる)
-if (panel) {
-  new MutationObserver(() => {
-    if (!panel.hidden || attentionButtons.size === 0) return;
-    const buttons = [...attentionButtons];
-    attentionButtons.clear();
-    for (const button of buttons) playAttention(button);
-  }).observe(panel, { attributes: true, attributeFilter: ['hidden'] });
 }
 
 // ===== トグルの状態の保存 =====

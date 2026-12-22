@@ -89,38 +89,34 @@
   <!-- ハイキングマップ表示(地図そのものは body 直下の #map を共有) -->
   <section class="view view-map" id="viewMap" hidden>
     <button type="button" class="btn-float btn-menu-float" id="btnMapLayers" data-guide="mapMenuBtn" aria-label="表示設定" data-i18n-aria="map.ariaLayers">≡</button>
-    <!-- メニューボタン(≡)の周りに並べる操作群(右上。並べ方は style.css の .map-top-actions)。
-         - 時刻表示: ≡ の左
-         - 記録開始/停止ボタン・カメラボタン(.map-side-actions): ≡ の下に、上から 記録 → カメラ の縦並び。
-           画面の高さが低いとき(横向きのスマホ)は、右下のボタン列と重ならないよう ≡ の左に横並びにする
-           (右から 記録 → カメラ → 時刻)
-         各要素は個別に hidden を切り替え、表示中のものだけが詰めて並ぶ(非表示分の隙間はできない)。
+    <!-- メニューボタン(≡)の左に並べる操作群(右上。並べ方は style.css の .map-top-actions)。
+         右詰めで、右から順に 記録開始/停止ボタン → カメラボタン → 時刻表示。
+         各要素は個別に hidden を切り替え、表示中のものだけが ≡ に詰めて並ぶ(非表示分の隙間はできない)。
+         場所を検索のウインドウは、この列の下の行(≡ のパネルと同じ高さ)に出す。
          場所を検索の虫眼鏡のボタンは、地図の右下のボタン列(現在地点表示ボタンの上。map.js)に置く -->
     <div class="map-top-actions" id="mapTopActions">
       <!-- 時刻表示: 「時刻を表示」トグル ON のときのみ表示 -->
       <div class="map-clock" id="mapClock" hidden role="status" aria-live="off"></div>
-      <div class="map-side-actions">
-        <!-- 記録開始/停止を兼ねるトグルボタン。「移動経路を記録」ON のときのみ表示。
-             記録中は is-recording クラスで停止アイコンに切替。
-             aria-label/title は track-ui.js が記録状態に応じて動的に更新するため data-i18n は付けない -->
-        <button type="button" class="btn-float btn-track-action" id="btnTrackToggle" aria-label="記録開始" title="記録開始" hidden>
-          <svg class="icon-track-start" viewBox="0 0 24 24" width="32" height="32" aria-hidden="true" focusable="false">
-            <path d="M8 5v14l11-7z" fill="currentColor"/>
-          </svg>
-          <svg class="icon-track-stop" viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" focusable="false">
-            <rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/>
-          </svg>
-        </button>
-        <!-- カメラボタン(写真を撮る)。「写真を撮影」ON のとき表示する(移動経路の記録とは無関係)。
-             アプリ内カメラ(getUserMedia)が使えない端末では出さない -->
-        <button type="button" class="btn-float btn-track-action btn-track-camera" id="btnPhotoCamera" aria-label="写真を撮る" title="写真を撮る" data-i18n-aria="photo.take" data-i18n-title="photo.take" hidden>
-          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false">
-            <path fill="currentColor" d="M9 3 7.2 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9zm3 5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/>
-          </svg>
-        </button>
-      </div>
+      <!-- カメラボタン(写真を撮る)。「写真を撮影」ON のとき表示する(移動経路の記録とは無関係)。
+           アプリ内カメラ(getUserMedia)が使えない端末では出さない -->
+      <button type="button" class="btn-float btn-track-action btn-track-camera" id="btnPhotoCamera" aria-label="写真を撮る" title="写真を撮る" data-i18n-aria="photo.take" data-i18n-title="photo.take" hidden>
+        <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" focusable="false">
+          <path fill="currentColor" d="M9 3 7.2 5H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9zm3 5a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9zm0 2a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/>
+        </svg>
+      </button>
+      <!-- 記録開始/停止を兼ねるトグルボタン。「移動経路を記録」ON のときのみ表示。
+           記録中は is-recording クラスで停止アイコンに切替。
+           aria-label/title は track-ui.js が記録状態に応じて動的に更新するため data-i18n は付けない -->
+      <button type="button" class="btn-float btn-track-action" id="btnTrackToggle" aria-label="記録開始" title="記録開始" hidden>
+        <svg class="icon-track-start" viewBox="0 0 24 24" width="32" height="32" aria-hidden="true" focusable="false">
+          <path d="M8 5v14l11-7z" fill="currentColor"/>
+        </svg>
+        <svg class="icon-track-stop" viewBox="0 0 24 24" width="30" height="30" aria-hidden="true" focusable="false">
+          <rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/>
+        </svg>
+      </button>
     </div>
-    <!-- 場所を検索(place-search.js。仕様は docs/funcspec-202611.md の 4.12)。
+    <!-- 場所を検索(place-search.js。仕様は docs/funcspec-202612.md の 4.12)。
          入力欄と検索結果の一覧(広げた状態)と、結果を押した後のたたんだ一覧(バー)・方角と距離。
          入力欄の placeholder・一覧の上の説明・一覧の行・バー・方角と距離の文言は place-search.js が入れる。
          マップ画面ではモーダルの外の入力欄からフォーカスを外すが、この入力欄だけは除く(app.js の focusin) -->

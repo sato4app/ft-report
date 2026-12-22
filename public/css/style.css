@@ -524,7 +524,7 @@ label {
 
 /* マップビューの操作要素(浮きボタン・パネル・記録ボタン群)はクリック可能に。
    .view-map は pointer-events: none のため、操作要素ごとに auto を明示する必要がある。
-   .map-top-actions(時刻・記録・カメラの並び)は、枠の中に何も無い所(≡ の位置や時刻の下)があるため、
+   .map-top-actions(時刻・カメラ・記録の並び)は、枠の中に何も無い所(並びの間のすき間)があるため、
    枠ではなく中の時刻・ボタンだけを auto にする(枠ごと auto にすると、何も無い所で地図を触れなくなる) */
 .view-map > .btn-float,
 .view-map > .map-layer-panel,
@@ -813,43 +813,6 @@ body.view-state-map .leaflet-control-container {
   opacity: 1;
 }
 
-/* パネルのトグルで出したボタンを、オンにしたときとパネルを閉じたときに目立たせる(layer-panel.js の noteButtonShownFromPanel)。
-   2 回ふくらみ、まわりにアプリの基調色(#2c7a3d)の輪が広がって消える。
-   動きを減らす設定の端末では、ふくらませずに輪だけを出す */
-.btn-float.is-attention {
-  animation: btn-attention 0.7s ease-out 2;
-}
-
-@keyframes btn-attention {
-  0% {
-    transform: scale(1);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18), 0 0 0 0 rgba(44, 122, 61, 0.7);
-  }
-  35% {
-    transform: scale(1.2);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18), 0 0 0 6px rgba(44, 122, 61, 0.45);
-  }
-  100% {
-    transform: scale(1);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18), 0 0 0 16px rgba(44, 122, 61, 0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .btn-float.is-attention {
-    animation-name: btn-attention-ring;
-  }
-
-  @keyframes btn-attention-ring {
-    0% {
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18), 0 0 0 0 rgba(44, 122, 61, 0.7);
-    }
-    100% {
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18), 0 0 0 16px rgba(44, 122, 61, 0);
-    }
-  }
-}
-
 /* 移動経路の統計(地点数・移動距離): ボタン行の上に中央寄せで配置する。
    経路1本につき1行で、各行はラベル+値の組を横に並べる。グリッドにしているのは
    経路が複数あるとき、行をまたいで「経路 n」「地点数」「移動距離」の列をそろえるため
@@ -937,58 +900,21 @@ body.view-state-map .leaflet-control-container {
   color: #1742c4;
 }
 
-/* メニューボタン(≡)の周りの操作群。枠の右上を ≡ と同じ位置に置き、≡ の分のマス(何も置かない)を空けて並べる。
-   - 時刻表示: ≡ の左
-   - 記録開始/停止トグル・カメラ(.map-side-actions): ≡ の下に縦並び(上から 記録 → カメラ)
-   表示中の要素だけが詰めて並び、非表示分の隙間はできない(すき間は表示中の要素の余白で取る)。
-   ≡ は枠より前に置いた別の要素(重なり順は同じ 500)。枠は pointer-events: none なので、≡ のマスを押すと ≡ に届く */
+/* メニューボタン(≡)の左に並ぶ操作群(右から 記録開始/停止トグル → カメラ → 時刻表示)。
+   右端を ≡ の左 0.5rem に固定し、内容は右詰めの横並び。
+   表示中の要素だけが右詰めで ≡ に隣接し、非表示分の隙間はできない。
+   枠は pointer-events: none で、中の時刻・ボタンだけが押せる(ボタンの間のすき間を触ると地図に届く)。
+   この列の下の行(top: 64px)には、左に場所を検索のウインドウ、右に ≡ のパネルが出る。
+   幅 320px の画面で全部出ても、列の左端は約 80px で画面に収まる */
 .map-top-actions {
   position: absolute;
   top: 0.75rem;
-  right: 0.75rem;
+  right: calc(0.75rem + 44px + 0.5rem);
   z-index: 500;
   pointer-events: none;
-  display: grid;
-  grid-template-columns: auto 44px;
-  grid-template-rows: 44px auto;
-  justify-items: end;
-}
-
-.map-top-actions .map-clock {
-  grid-column: 1;
-  grid-row: 1;
-  margin-right: 0.5rem;
-}
-
-.map-side-actions {
-  grid-column: 2;
-  grid-row: 2;
   display: flex;
-  flex-direction: column;
-}
-
-.map-side-actions > .btn-float {
-  margin-top: 0.5rem;
-}
-
-/* 画面の高さが低いとき(横向きのスマホ): ≡ の下に縦に並べると、右下のボタン列(虫眼鏡まで積むと高さ約 240px)と
-   重なるため、≡ の左に横並びにする(右から 記録 → カメラ → 時刻)。
-   縦並びの下端は 160px(≡・記録・カメラ 44px × 3 とすき間)なので、高さ 430px 以下を横並びにする */
-@media (max-height: 430px) {
-  .map-top-actions {
-    grid-template-columns: auto auto 44px;
-    grid-template-rows: 44px;
-  }
-
-  .map-side-actions {
-    grid-row: 1;
-    flex-direction: row-reverse;
-  }
-
-  .map-side-actions > .btn-float {
-    margin-top: 0;
-    margin-right: 0.5rem;
-  }
+  align-items: center;
+  gap: 0.5rem;
 }
 
 /* 記録トグルは btn-float(display:inline-flex)のため、hidden 属性より
@@ -1054,7 +980,7 @@ body.view-state-map .leaflet-control-container {
   cursor: not-allowed;
 }
 
-/* カメラボタン(写真を撮る): 記録開始/停止ボタンの下(横並びのときは左)。btn-float の display 指定が
+/* カメラボタン(写真を撮る): 記録開始/停止ボタンの左。btn-float の display 指定が
    hidden 属性より強いため、明示的に非表示にする */
 #btnPhotoCamera[hidden] {
   display: none;
@@ -1066,16 +992,16 @@ body.view-state-map .leaflet-control-container {
 
 /* ===== 場所を検索(place-search.js。仕様は docs/funcspec-202611.md の 4.12) =====
    地図画面(#viewMap)に重ねて出す。#viewMap は pointer-events: none なので、押せる部品ごとに auto にする。
-   重なり順は、右上のボタン・時刻(500)より上の 550。狭い画面では ≡ の左の時刻と重なるが、
-   ウインドウを優先して出す(閉じると時刻が見える)。≡ のメニュー(600)はウインドウより上に出る */
+   重なり順は、右上のボタン・時刻(500)より上の 550。≡ のメニュー(600)はウインドウより上に出る */
 
-/* 入力欄と検索結果の一覧(左上)。上端は ≡ ・時刻と同じ高さ(0.75rem)。
+/* 入力欄と検索結果の一覧(左上)。上端は ≡ ・時刻・記録・カメラの列の下の行で、≡ のパネルと同じ 64px
+   (0.75rem + 44px + 0.5rem)。上の列とは重ならないので、開いたままでも時刻が見え、記録の停止・撮影ができる。
    幅は 14rem(224px)。地図の右側が見え、案内の矢印も隠しにくいように
    画面いっぱいには広げない(幅 320px の画面でも左右の余白は残す)。
    高さは画面の 6 割まで(それより長いと一覧の中をスクロール) */
 .explore-panel {
   position: absolute;
-  top: 0.75rem;
+  top: 64px;
   left: 0.75rem;
   z-index: 550;
   width: min(calc(100% - 1.5rem), 14rem);

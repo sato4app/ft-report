@@ -695,9 +695,9 @@ const DICT = {
 
   'guide.mapTrackTitle': { ja: '移動経路の記録と写真', en: 'Recording Your Track and Photos' },
   'guide.mapTrackBody': {
-    ja: '「移動経路を記録」をオンにすると≡の下に▶が、「写真を撮影」をオンにするとその下にカメラが出ます。\n' +
+    ja: '「移動経路を記録」をオンにすると≡の左に▶が、「写真を撮影」をオンにするとその左にカメラが出ます。\n' +
         '▶で記録を始め、■を続けて複数回タップするか長押しで止めます(起動時画面でも続きます)。読み込み等は経路と写真で別々です。',
-    en: 'Turn on "Record Track" for ▶ below ≡, and "Take Photos" for the camera below it.\n' +
+    en: 'Turn on "Record Track" for ▶ left of ≡, and "Take Photos" for the camera left of it.\n' +
         'Press ▶ to record; tap ■ several times in a row, or press and hold it, to stop (recording continues on the start screen). Tracks (GPX) and photos (KMZ) each have their own Import, Export and Clear.'
   },
 
