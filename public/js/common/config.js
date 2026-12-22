@@ -203,7 +203,7 @@ export const MARKER_TYPES = [
   // 形は MapPublisher・MapEditor の施設マーカーと同じ角の丸い正方形に記号: 使用禁止=黄に黒の鍵。
   // 区分「その他」(kind=other)は当面運用しないため、設定の行を設けない(2026-12-21 の利用者の決定)。
   // 誤って公開されたときに気づけるよう地図には描く(橙に白の「!」。大きさはこの行のサイズ。map-overlays.js)
-  { key: 'facilityProhibited', color: '#FACC15', shape: 'facilityLock', size: 14,
+  { key: 'facilityProhibited', color: '#FACC15', shape: 'facilityLock', size: 20,
     locked: ['color', 'shape'], note: 1 },
   // 現在地点(「現在地点をマーカー表示」で出す青丸)。
   // 既定値はマーカー設定に入れる前の見た目(青の丸・白の縁を含む直径16px)に合わせる

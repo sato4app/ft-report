@@ -45,9 +45,19 @@ const STYLE_SETTERS = {
 //   段階2(2026.64): 既定を 20px に戻した。段階1を済ませた端末は、段階1で入れた 24px を 20px に戻す。
 //   段階1を済ませていない端末は、既定と同じ 20px も利用者が選んだ 24px も触らず、16px だけを 20px にする。
 //   どちらも利用者が選んだ他のサイズは変えない。
-const MARKER_SETTINGS_REV = 2;
-// 既定サイズ(20px)へ置き換える保存値。キーはこの端末で済んでいる段階
+// 使用禁止施設の既定サイズの経緯: 14px(2026.134〜2026.137) → 20px(2026.138〜)
+//   段階3(2026.138): 旧既定の 14px を 20px に置き換える。利用者が選んだ他のサイズは変えない。
+//   施設は 2026.134 で加えた種別で、既定は 14px の1つしかなかったため、どの段階の端末でも 14px だけを置き換える。
+const MARKER_SETTINGS_REV = 3;
+// 既定サイズ(20px)へ置き換える保存値。キーはこの端末で済んでいる段階(段階2を済ませた端末は対象なし)
 const CLOSURE_DIFFICULT_OLD_DEFAULT_SIZES = { 0: [16], 1: [24] };
+// 使用禁止施設の旧既定サイズ(段階3で既定サイズへ置き換える保存値)
+const FACILITY_PROHIBITED_OLD_DEFAULT_SIZE = 14;
+
+// 種別の既定サイズ(config.js の MARKER_TYPES)
+function defaultSize(key) {
+  return MARKER_TYPES.find((m) => m.key === key).size;
+}
 
 function migrateMarkerSettings() {
   try {
@@ -55,13 +65,22 @@ function migrateMarkerSettings() {
     if (rev >= MARKER_SETTINGS_REV) return;
     const raw = localStorage.getItem(MARKER_SETTINGS_KEY);
     const saved = raw ? JSON.parse(raw) : null;
+    let changed = false;
+    // 段階1・2: 通行困難地点
     const difficult = saved && saved.closureDifficult;
     const oldSizes = CLOSURE_DIFFICULT_OLD_DEFAULT_SIZES[rev] || [];
     if (difficult && oldSizes.includes(difficult.size)) {
-      difficult.size = MARKER_TYPES.find((m) => m.key === 'closureDifficult').size;
-      localStorage.setItem(MARKER_SETTINGS_KEY, JSON.stringify(saved));
+      difficult.size = defaultSize('closureDifficult');
+      changed = true;
     }
-    // 保存が無い端末も印を付ける(以後に利用者が 16px・24px 等を選んでも置き換えない)
+    // 段階3: 使用禁止施設(ここに来るのは段階3を済ませていない端末だけ)
+    const facility = saved && saved.facilityProhibited;
+    if (facility && facility.size === FACILITY_PROHIBITED_OLD_DEFAULT_SIZE) {
+      facility.size = defaultSize('facilityProhibited');
+      changed = true;
+    }
+    if (changed) localStorage.setItem(MARKER_SETTINGS_KEY, JSON.stringify(saved));
+    // 保存が無い端末も印を付ける(以後に利用者が 16px・24px・14px 等を選んでも置き換えない)
     localStorage.setItem(MARKER_SETTINGS_REV_KEY, String(MARKER_SETTINGS_REV));
   } catch { /* 保存を読めない・書けない環境では何もしない(表示は既定値か保存値で続く) */ }
 }

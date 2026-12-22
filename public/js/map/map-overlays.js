@@ -55,8 +55,8 @@ const CLOSURE_REASON_KEYS = {
 // その他は当面運用しないためマーカー設定に行が無い(2026-12-21〜)。誤って公開されたときに気づけるよう地図には描き、
 // 大きさは「使用禁止施設」の行に合わせる(facilityOtherStyle)
 const FACILITY_FALLBACK_STYLES = {
-  prohibited: { color: '#FACC15', shape: 'facilityLock', size: 14 },
-  other: { color: '#EA580C', shape: 'facilityExclamation', size: 14 }
+  prohibited: { color: '#FACC15', shape: 'facilityLock', size: 20 },
+  other: { color: '#EA580C', shape: 'facilityExclamation', size: 20 }
 };
 // 使用禁止施設(その他)のスタイル: 色・形状は固定、サイズは「使用禁止施設」の設定と同じ
 function facilityOtherStyle() {
