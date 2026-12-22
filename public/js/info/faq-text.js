@@ -212,8 +212,8 @@ export const FAQ_SECTIONS = [
             en: 'The same 20-meter gap looks different at different zoom levels. At z=15, the startup zoom, it is about 5 pixels; at z=18, the maximum, it is about 41 pixels (approximate, at the latitude of Minoh). What looks like a fingertip at z=15 can look like nearly a quarter of the screen at z=18.'
           },
           {
-            ja: 'ルートと道の関係を大まかに確かめたいときは、ズームを下げた方が実態に近く見えます。現在のズームは画面右下に z=NN で表示されます(表示設定パネルの「ズームレベルを表示」で消せます)。',
-            en: 'To get a general sense of how a route relates to the trail, zooming out gives a truer picture. The current zoom is shown as z=NN at the bottom right (you can hide it with "Show Zoom Level" in the display settings panel).'
+            ja: 'ルートと道の関係を大まかに確かめたいときは、ズームを下げた方が実態に近く見えます。現在のズームは画面右下に z=15.3 のように小数1桁で表示されます(表示設定パネルの「ズームレベルを表示」で消せます)。',
+            en: 'To get a general sense of how a route relates to the trail, zooming out gives a truer picture. The current zoom is shown at the bottom right to one decimal place, such as z=15.3 (you can hide it with "Show Zoom Level" in the display settings panel).'
           }
         ]
       },
@@ -399,8 +399,8 @@ export const FAQ_SECTIONS = [
             en: 'If you are near a route, that area or zoom level may simply not be downloaded yet. Get it from "Download Map Data" somewhere with a signal.'
           },
           {
-            ja: 'ダウンロードで保存するのは、通常はズーム17(Z=17)までです。電波のない場所でそれより拡大したときは、Z=17の地図を引き伸ばして表示するため、文字や線が少しぼやけます。「詳細な地図データ(z=18)も含める」をオンにしてダウンロードしておくと、Z=18の地図で表示します。',
-            en: 'Downloads normally save zoom levels up to 17 (Z=17). If you zoom in further where there is no signal, the Z=17 map is enlarged, so text and lines look a little blurry. Download with "Include Detailed Map Data (z=18)" turned on to see the Z=18 map instead.'
+            ja: 'ダウンロードで保存するのは、通常はズーム17(Z=17)までです。電波のない場所でそれより拡大したときは、Z=17の地図を引き伸ばして表示するため、文字や線が少しぼやけます。「詳細な地図データ(z=18)も含める」をオンにしてダウンロードしておくと、Z=17.5以上ではZ=18の地図で表示します。',
+            en: 'Downloads normally save zoom levels up to 17 (Z=17). If you zoom in further where there is no signal, the Z=17 map is enlarged, so text and lines look a little blurry. Download with "Include Detailed Map Data (z=18)" turned on to see the Z=18 map at Z=17.5 and above.'
           }
         ]
       },

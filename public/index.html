@@ -136,16 +136,22 @@
           <input type="search" class="explore-input" id="exploreInput" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-label="検索する名称" data-i18n-aria="explore.inputAria" />
         </div>
         <p class="explore-note" id="exploreNote" role="status" aria-live="polite"></p>
-        <!-- 結果の一覧と、その下の選んだ場所の履歴(5 件まで。端末に保存)。2 つをまとめてスクロールする -->
+        <!-- 結果の一覧と、その下の選んだ場所の履歴(20 件まで。端末に保存)。2 つをまとめてスクロールする -->
         <div class="explore-scroll" id="exploreScroll">
           <ol class="explore-list" id="exploreList" aria-label="検索結果" data-i18n-aria="explore.ariaList"></ol>
           <section class="explore-history" id="exploreHistory" aria-labelledby="exploreHistoryTitle" hidden>
-            <h3 class="explore-history-title" id="exploreHistoryTitle" data-i18n="explore.historyTitle">最近選んだ場所</h3>
+            <h3 class="explore-history-title" id="exploreHistoryTitle" data-i18n="explore.historyTitle">過去に選んだ場所</h3>
             <ol class="explore-list" id="exploreHistoryList"></ol>
+            <!-- 履歴が 5 件より多いときだけ出す「もっと表示」(V。全部出す)・「少なく表示」(^。5 件に戻す)。
+                 文言・aria-expanded は place-search.js が状態に合わせて入れる(印の向きは CSS で回す) -->
+            <button type="button" class="explore-history-more" id="btnExploreHistoryMore" aria-controls="exploreHistoryList" aria-expanded="false" hidden>
+              <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              <span id="exploreHistoryMoreLabel">もっと表示</span>
+            </button>
           </section>
         </div>
       </div>
-      <!-- 枠を狭めた状態の中身: 選んだ場所の番号と名前、その下に方角と距離(選んでいなければ出さない)。押すと枠を広げる -->
+      <!-- 枠を狭めた状態の中身: 選んだ場所の名前、その下に方角と距離(選んでいなければ出さない)。押すと枠を広げる -->
       <button type="button" class="explore-current" id="exploreCurrent" hidden>
         <span class="explore-current-name" id="exploreCurrentName"></span>
         <span class="explore-info-text" id="exploreInfoText" role="status" aria-live="polite"></span>
@@ -564,12 +570,13 @@
                 <span class="info-value" id="versionMapdata">-</span>
               </div>
               <div class="info-row">
-                <span class="info-label" data-i18n="info.closuresVersion">通行止め・通行困難地点：</span>
+                <span class="info-label" data-i18n="info.closuresVersion">通行止め・使用禁止施設：</span>
                 <span class="info-value" id="versionClosures">-</span>
               </div>
               <!-- データ件数: ラベル行(1行目)+値行(2行目)の2行表・罫線なし(未読込は "-")。
                    右端は上の info-row の値の右端に合わせる。
-                   ポイント=緊急ポイント、ルート・スポット=ハイキングデータ、通行止め=反映中データ。 -->
+                   ポイント=緊急ポイント、ルート・スポット=ハイキングデータ、
+                   通行止め(通行止め・通行困難地点)・使用禁止施設=反映中の closures データ。 -->
               <table class="feature-counts-table" aria-label="データ件数" data-i18n-aria="info.ariaDataCounts">
                 <thead>
                   <tr>
@@ -577,6 +584,7 @@
                     <th data-i18n="info.countRoutes">ルート</th>
                     <th data-i18n="info.countSpots">スポット</th>
                     <th data-i18n="info.countClosures">通行止め</th>
+                    <th data-i18n="info.countFacilities">施設</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -585,6 +593,7 @@
                     <td id="countRoutes">-</td>
                     <td id="countSpots">-</td>
                     <td id="countClosures">-</td>
+                    <td id="countFacilities">-</td>
                   </tr>
                 </tbody>
               </table>

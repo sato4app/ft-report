@@ -9,7 +9,7 @@ import { renderMessageList, clearMessageLog } from '../common/messages.js';
 import { showNotices, showQuestions } from './faq.js';
 import { showVersionHistory } from './version-history.js';
 import { getFeatureCounts } from '../map/map-overlays.js';
-import { getMapdataVersion, getClosureVersion, getClosureCount } from '../data/published-data.js';
+import { getMapdataVersion, getClosureVersion, getClosureCounts } from '../data/published-data.js';
 import { getManifestVersion, getSavedManifestVersion } from '../data/tiles.js';
 import { getCachedAppShellVersion, promptMapTileUpdate } from '../data/update.js';
 import { takeSession, writeSession } from '../common/storage.js';
@@ -40,11 +40,12 @@ const el = {
   versionAppShell: document.getElementById('versionAppShell'),
   versionMapdata: document.getElementById('versionMapdata'),
   versionClosures: document.getElementById('versionClosures'),
-  // データ件数表示(ポイント/ルート/スポット/通行止め)
+  // データ件数表示(ポイント/ルート/スポット/通行止め/使用禁止施設)
   countPoints: document.getElementById('countPoints'),
   countRoutes: document.getElementById('countRoutes'),
   countSpots: document.getElementById('countSpots'),
   countClosures: document.getElementById('countClosures'),
+  countFacilities: document.getElementById('countFacilities'),
   // 外部サイトを開く確認(このアプリについて のリンクから表示)
   externalSiteModal: document.getElementById('externalSiteModal'),
   externalSiteMessage: document.getElementById('externalSiteMessage'),
@@ -170,7 +171,7 @@ function openExternalSiteModal(href, siteName) {
 }
 
 // ===== バージョン情報 =====
-// 読み込んだポイント/ルート/スポット/通行止めの件数を
+// 読み込んだポイント/ルート/スポット/通行止め/使用禁止施設の件数を
 // 「バージョン情報」内に横一列で反映(未読込は "-")。
 export function updateFeatureCounts() {
   const c = getFeatureCounts();
@@ -178,8 +179,11 @@ export function updateFeatureCounts() {
   show(el.countPoints, c.points);
   show(el.countRoutes, c.routes);
   show(el.countSpots, c.spots);
-  // 通行止め・通行困難地点: 現在反映されているデータの件数
-  show(el.countClosures, getClosureCount());
+  // 通行止め(通行止め・通行困難地点)と使用禁止施設: 現在反映されているデータの件数。
+  // 同じ closures のデータに入っているが、別々に数える
+  const closure = getClosureCounts();
+  show(el.countClosures, closure.closures);
+  show(el.countFacilities, closure.facilities);
 }
 
 // 「バージョン情報」を開いたとき、その時点の値を反映する。
@@ -188,7 +192,7 @@ async function showVersionInfo() {
   // 公開データ: 現在反映されているデータのバージョン
   el.versionMapdata.textContent = getMapdataVersion() || '-';
   el.versionClosures.textContent = getClosureVersion() || '-';
-  // データ件数(ポイント/ルート/スポット/通行止め)を開いた時点の最新値で反映
+  // データ件数(ポイント/ルート/スポット/通行止め/使用禁止施設)を開いた時点の最新値で反映
   updateFeatureCounts();
   // アプリシェルのバージョンはキャッシュ名から取るため非同期(他の値を先に反映する)
   el.versionAppShell.textContent = (await getCachedAppShellVersion()) || t('common.unknown');

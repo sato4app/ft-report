@@ -6,8 +6,8 @@ import { escapeXml } from '../common/utils.js';
 
 // GPX 1.1 文字列を生成(トラック1本・経路1本ごとに trkseg 1本、各点に記録時刻を含む)。
 // 経路を trkseg で分けるため、出力した GPX を読み込み直すと同じ経路構成に戻る。
-// 記録点に名前があれば <name> で付ける(GPX 1.1 の順序は <time> の後)。名前は読み込んだ GPX に
-// 付いていたものだけ(以前の版が撮影地点に付けた写真の名前など)で、本アプリの記録では付けない。
+// 記録点に名前があれば <name> で付ける(GPX 1.1 の順序は <time> の後)。名前は、記録中の撮影で
+// 撮影地点として入れた記録点の写真の名前と、読み込んだ GPX に付いていた名前。
 export function buildTrackGpx(segments, name) {
   const trksegs = segments.map((points) => {
     const trkpts = points.map((p) => {
@@ -29,7 +29,7 @@ export function buildTrackGpx(segments, name) {
 // GPX 文字列から移動経路を取り出し、経路ごとの点列の配列で返す(<time> と <name> は任意)。
 // trkseg 1本を1本の経路として扱うため、記録を分けて出力した GPX
 // (本アプリの複数経路出力を含む)をそのまま複数の経路として復元できる。
-// <name> は記録点の名前(以前の版が撮影地点に付けた写真の名前など)で、そのまま保持して再出力に戻す。
+// <name> は記録点の名前(撮影地点の記録点に付けた写真の名前など)で、そのまま保持して再出力に戻す。
 export function parseTrackGpx(text) {
   const doc = new DOMParser().parseFromString(text, 'application/xml');
   if (doc.getElementsByTagName('parsererror').length > 0) throw new Error(t('track.importInvalidXml'));

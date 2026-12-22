@@ -1,6 +1,6 @@
 // 公開データ(mapdata / closures)の取得モジュール(表示専用)
 //
-// 地図データ(ポイント・ルート・スポット)と通行止め・通行困難地点は、外部の運用アプリ
+// 地図データ(ポイント・ルート・スポット)と通行止め・通行困難地点(使用禁止施設を同居)は、外部の運用アプリ
 // MapPublisher が公開API へ送信したものを配信で受け取る。本アプリは GET のみ利用し、
 // 登録・公開は行わない。契約は docs/publish-api-202609.md。
 //
@@ -16,7 +16,7 @@
 // 手順7を先に行ってはならない。本体の取得・保存に失敗したあとに version だけが進むと、
 // 以後その端末は永久に更新されなくなる。
 
-import { setMapdataGeoJSON, setClosureGeoJSON } from '../map/map-overlays.js';
+import { setMapdataGeoJSON, setClosureGeoJSON, isFacilityFeature } from '../map/map-overlays.js';
 import { setTileManifest } from './tiles.js';
 import {
   PUBLISH_MANIFEST_URL, MAPDATA_API_URL, CLOSURE_API_URL, TILES_API_URL,
@@ -107,14 +107,19 @@ export function getMapdataVersion() {
   return active.mapdata?.version || '';
 }
 
-// 現在表示中の通行止め・通行困難地点のバージョン(未取得は空文字)
+// 現在表示中の通行止め・通行困難地点と使用禁止施設のバージョン(未取得は空文字)
 export function getClosureVersion() {
   return active.closures?.version || '';
 }
 
-// 現在表示中の通行止め・通行困難地点の件数(未取得は null)。データ件数表示で使用。
-export function getClosureCount() {
-  return active.closures ? active.closures.features.length : null;
+// 現在表示中の通行止め・通行困難地点と使用禁止施設の件数(未取得はどちらも null)。データ件数表示で使用。
+// closures には両方が入っているため、type が facility のものを施設、それ以外を通行止め地点として数える。
+// 規制開始日(startDate)を迎えていないため地図に描いていないものも数える(届いたデータの件数)
+export function getClosureCounts() {
+  if (!active.closures) return { closures: null, facilities: null };
+  const features = active.closures.features;
+  const facilities = features.filter(isFacilityFeature).length;
+  return { closures: features.length - facilities, facilities };
 }
 
 // ===== 内部処理 =====

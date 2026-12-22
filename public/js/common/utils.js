@@ -32,6 +32,11 @@ export function escapeHtml(s) {
   }[c]));
 }
 
+// escapeHtml したうえで、値の中の改行(CRLF / CR / LF)を <br> にして、ポップアップでも改行して表示する
+export function escapeHtmlLines(s) {
+  return escapeHtml(s).replace(/\r\n|\r|\n/g, '<br>');
+}
+
 // 例外の内容を、利用者に見せる文言({message})へ入れる短い文字列にする
 export function errorText(err) {
   return err?.message || err?.name || '';

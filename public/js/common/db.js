@@ -84,7 +84,7 @@ export function deletePackage(packageId) {
 }
 
 // ===== 移動経路(最新の1件) =====
-// segments は経路ごとの点列({lat, lng, timeMs})の配列。
+// segments は経路ごとの点列({lat, lng, timeMs, name})の配列(name は撮影地点の記録点の写真の名前。他は null)。
 // 保存のたびに同じキーへ上書きするため、端末に残るのは常に最新の内容だけになる。
 
 export function saveLatestTrack(segments) {
@@ -108,7 +108,8 @@ export function clearLatestTrack() {
 
 // ===== 写真(「写真を撮影」で撮ったもの) =====
 // 1枚1件で保存する(撮るたびに1件だけ書くため、枚数が増えても書き込みは軽い)。
-// レコードは { id, name, timeMs, lat, lng, blob }(以前の版の写真には、今は使わない trackPointTimeMs が残っていることがある)。
+// レコードは { id, name, timeMs, lat, lng, blob, trackPointTimeMs }(trackPointTimeMs は移動経路の記録中に撮った写真だけ。
+// 撮影地点として経路に入れた記録点の記録時刻)。
 
 export function savePhotoRecord(record) {
   return withStore(PHOTO_STORE, 'readwrite', (store) => store.put(record));

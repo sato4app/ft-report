@@ -4,8 +4,8 @@
 // - app-shell-{日付}.{連番}: アプリシェル(HTML/CSS/JS、CDN、アイコン)。取得戦略は handleShellRequest。
 // 公開API(/api/*)は横取りしない。取得とキャッシュはアプリ側(published-data.js)が version を見て行う。
 
-const SHELL_CACHE = 'app-shell-2026-12-01.1';
-// 取り込んだ minoh-hiking の版: 2026-12-01.1
+const SHELL_CACHE = 'app-shell-2026-12-22.1';
+// 取り込んだ minoh-hiking の版: 2026-12-22.1
 const TILE_CACHE_PREFIX = 'gsi-';
 const SHELL_CACHE_PREFIX = 'app-shell-';
 
@@ -382,10 +382,43 @@ async function handleTileRequest(req) {
   }
   // キャッシュに無ければネット取得 → 書込まない
   try {
+    if (isDetailTileForMap(req)) return await fetchWithTimeout(req, DETAIL_TILE_TIMEOUT_MS);
     return await fetch(req);
   } catch {
-    // オフラインで未キャッシュ: 空の 504 を返す(Leaflet はそのタイルを描かないだけ)
-    return new Response('', { status: 504, statusText: 'Tile not cached and offline' });
+    // オフラインで未キャッシュ、または z18 の時間切れ: 空の 504 を返す(Leaflet はそのタイルを描かないだけ。
+    // z18 なら画面の側が tileerror を受けて z17 の地図に切り替える → js/map/detail-tiles.js)
+    return new Response('', { status: 504, statusText: 'Tile not cached and unreachable' });
+  }
+}
+
+// 地図の表示に使う z18 のタイルを、ネットから取りに行って待つ上限[ms]。
+// 山中で電波が弱いと、取得が失敗も成功もしないまま止まることがある。そのままでは画面の側で
+// tileerror が起きず z17 に切り替わらないため、z17.5 以上で新しく見えた部分が白く抜けたままになる。
+// 時間切れにして 504 を返せば、z17 の地図(端末に保存済みならすぐ出る)に切り替わる。
+// 短すぎると、遅いが使える回線でも z17 に落ちる(落ちても前面に戻す・オンラインに戻ると z18 を試し直す)。
+const DETAIL_TILE_TIMEOUT_MS = 5000;
+// 詳細な地図データの段階(js/common/config.js の DETAIL_TILE_ZOOM と同じ値)
+const DETAIL_TILE_ZOOM = 18;
+
+// 地図の表示(Leaflet の img)で使う z18 のタイルか。
+// 地図データのダウンロード(js/data/tiles.js の fetch。destination は '')は、自分で再試行するため対象にしない
+function isDetailTileForMap(req) {
+  if (req.destination !== 'image') return false;
+  const z = Number(new URL(req.url).pathname.split('/')[3]); // /xyz/std/{z}/{x}/{y}.png
+  return z >= DETAIL_TILE_ZOOM;
+}
+
+// 時間切れ付きの fetch。本体まで届いてから返す(見出しだけ届いて本体が止まる場合も時間切れにする)。
+// 時間切れでは取得を中止して例外にする
+async function fetchWithTimeout(req, timeoutMs) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(req, { signal: controller.signal });
+    await res.clone().arrayBuffer();
+    return res;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

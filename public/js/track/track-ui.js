@@ -8,7 +8,7 @@
 // GPX の組み立て・解析は gpx.js が担う。
 import {
   getTrackStats, getTrackStatsList, getTrackSegments, clearTrack, loadTrackSegments, fitMapToTrack,
-  restoreSavedTrack, setOnTrackPointAppended, setOnTrackNotice, isTrackRecording
+  restoreSavedTrack, setOnTrackChanged, setOnTrackNotice, isTrackRecording
 } from './track.js';
 import { startTrackRecording, stopTrackRecording } from '../map/geolocation.js';
 import { hasUnexportedPhotos, getPhotoCount } from '../photo/photos.js';
@@ -115,8 +115,8 @@ export function bindTrackEvents() {
   on(el.btnTrackExportSave, 'click', handleTrackExportSave);
 
   // 記録点が追加されるたびにパネル内の件数・統計表を最新化する。
-  // 記録で増えたとき(読み込みではないとき)は、経路を未出力にする
-  setOnTrackPointAppended(({ recorded = false } = {}) => {
+  // 記録で増えたとき・撮影地点の記録点の名前が変わったとき(読み込みではないとき)は、経路を未出力にする
+  setOnTrackChanged(({ recorded = false } = {}) => {
     if (recorded) setTrackUnexported(true);
     updateTrackPanel();
   });

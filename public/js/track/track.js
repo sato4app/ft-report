@@ -1,6 +1,7 @@
 // 移動経路(記録・読み込みした経路)モジュール
 // - 経路の一覧と地図への描画(線・開始点・終了点の三角・現在地点までの線)
 // - 記録中の経路への記録点の追加(記録条件・外れ値の判定)
+// - 記録中の撮影の撮影地点を、写真の名前付きの記録点として入れる(写真の名前の変更・削除にも合わせる)
 // - 統計(地点数・移動距離)と GPX 出力用の点列、GPX から読んだ点列の描画
 // - 端末への保存と起動時の復元(IndexedDB)
 // - 記録中の画面スリープの防止(Screen Wake Lock API)
@@ -37,7 +38,8 @@ let recording = false;
 //   endMarker:   終了点マーカー(最終記録点・進行方向つき。記録中はライブ現在地)
 //   times:       各記録点の記録時刻(ms)。polyline の頂点と同順で保持し、
 //                GPX出力の <time> と、出力ファイル名の日付の決定に使う
-//   names:       各記録点の名前(頂点と同順。撮影地点として入れた点だけ写真の名前、他は null)。
+//   names:       各記録点の名前(頂点と同順。記録中の撮影で撮影地点として入れた点と、
+//                読み込んだ GPX で名前が付いていた点だけ写真の名前、他は null)。
 //                GPX出力の <trkpt> の <name> に使う
 // }
 let tracks = [];
@@ -286,14 +288,15 @@ function shouldRecordTrackPoint(latlng, fixTimeMs, accuracyM) {
   return false;
 }
 
-// 記録点追加時の通知先(track-ui.js がパネル内の統計表の更新と、未出力の印に使用)。
-// 引数の recorded は、記録で増えた(true)か、読み込みで描いた(false)か
-let onTrackPointAppended = null;
-export function setOnTrackPointAppended(fn) { onTrackPointAppended = fn; }
+// 経路が変わったときの通知先(track-ui.js がパネル内の統計表の更新と、未出力の印に使用)。
+// 記録点の追加・読み込みのほか、撮影地点の記録点の名前が変わったときにも呼ぶ。
+// 引数の recorded は、記録・名前の変更で変わった(true)か、読み込みで描いた(false)か
+let onTrackChanged = null;
+export function setOnTrackChanged(fn) { onTrackChanged = fn; }
 
 // 記録点を追加: 経路の線に頂点を足し、最初の点なら開始点マーカーを置く。
-// timeMs は記録時刻(測位時刻)。
-function appendTrackPoint(track, latlng, timeMs) {
+// timeMs は記録時刻(測位時刻)、name は撮影地点として入れるときの写真の名前。
+function appendTrackPoint(track, latlng, timeMs, name = null) {
   if (!track) return;
   const wasEmpty = track.polyline.getLatLngs().length === 0;
   track.polyline.addLatLng(latlng);
@@ -307,9 +310,61 @@ function appendTrackPoint(track, latlng, timeMs) {
   lastTrackLatLng = [lat, lng];
   lastTrackTimeMs = timeMs;
   track.times.push(timeMs);
-  track.names.push(null);
-  onTrackPointAppended?.({ recorded: true });
+  track.names.push(name);
+  onTrackChanged?.({ recorded: true });
   saveTrackToStorage();
+}
+
+// ===== 撮影地点の記録点(記録中の撮影) =====
+// 撮影地点を記録点として経路に入れるときの「直前の記録点と同じ場所」の判定。
+// 直前の記録点からこの距離・時間以内なら新しい点は足さず、直前の点に写真の名前を付ける
+// (撮影時の位置の取り直しで記録点が増えた直後に、同じ場所の点が重なり、
+//  GPS のぶれで移動距離が増えるのを避ける)。
+const PHOTO_POINT_SAME_SPOT_M = 5;
+const PHOTO_POINT_SAME_SPOT_MS = 10 * 1000;
+
+// 記録中の撮影のとき、撮影地点を記録中の経路に記録点として入れ、写真の名前を付ける。
+// 入れた(または名前を付けた)記録点の記録時刻を返す。記録中でなければ何もせず null を返す。
+// 返した記録時刻は写真に残し、写真の名前の変更・削除で記録点を探すのに使う(→ renameTrackPoint)。
+// 記録時刻は撮影時刻とするが、位置を取り直す間に後の時刻の点が記録されていることがあるため、
+// 直前の記録点より後(少なくとも 1ms 後)にする。時刻の順を保ち、記録点を時刻で一意に探せるようにするため。
+// 入れた点は通常の記録点と同じに扱い、20m/60秒 の判定はこの点から数え直す。
+export function addPhotoPointToTrack(latlng, name, timeMs) {
+  if (!recording || !recordingTrack) return null;
+  const track = recordingTrack;
+  const latlngs = track.polyline.getLatLngs();
+  const last = latlngs.length - 1;
+  const lastTimeMs = track.times[last] ?? 0;
+  if (last >= 0 && !track.names[last]
+      && latlngs[last].distanceTo(latlng) < PHOTO_POINT_SAME_SPOT_M
+      && Math.abs(timeMs - lastTimeMs) <= PHOTO_POINT_SAME_SPOT_MS) {
+    track.names[last] = name;
+    onTrackChanged?.({ recorded: true });
+    saveTrackToStorage();
+    return lastTimeMs;
+  }
+  const pointTimeMs = last >= 0 ? Math.max(timeMs, lastTimeMs + 1) : timeMs;
+  appendTrackPoint(track, latlng, pointTimeMs, name);
+  updateRecordingLive(liveLatLngSource() || latlng);
+  return pointTimeMs;
+}
+
+// 撮影地点の記録点(記録時刻で探す)の名前を変える。写真の名前の変更・削除に合わせて呼ぶ。
+// name が null なら名前を外す(写真を削除した・保存できなかったとき。記録点そのものは残す)。
+// 経路をクリアした後などで記録点が見つからなければ何もしない。
+export function renameTrackPoint(timeMs, name) {
+  if (!Number.isFinite(timeMs)) return;
+  const newName = name || null;
+  for (const track of tracks) {
+    const i = track.times.lastIndexOf(timeMs);
+    if (i < 0) continue;
+    if (track.names[i] === newName) return;
+    track.names[i] = newName;
+    // 出力済みの GPX とは名前が違ってしまうため、未出力に戻す
+    onTrackChanged?.({ recorded: true });
+    saveTrackToStorage();
+    return;
+  }
 }
 
 // ===== 統計・GPX 用の点列・読み込み =====
@@ -339,8 +394,7 @@ export function getTrackStats() {
 }
 
 // 記録済みの移動経路を、経路ごとの点列({lat, lng, timeMs, name})の配列で返す(GPX出力に使用)。
-// name は読み込んだ GPX の記録点に名前が付いていたときだけ入る(他は null。以前の版は撮影地点の
-// 記録点に写真の名前を付けていたため、そうした GPX を読み込み直しても名前を失わないよう保持する)。
+// name は撮影地点の記録点の写真の名前(記録中の撮影で入れた点と、読み込んだ GPX で名前が付いていた点。他は null)。
 // 軌跡が消去(clearTrack)される前に呼ぶこと。
 export function getTrackSegments() {
   return tracks.map((track) => track.polyline.getLatLngs().map((ll, i) => ({
@@ -381,7 +435,7 @@ export function loadTrackSegments(segments, { append = false } = {}) {
     loaded += seg.length;
   }
   // 読み込み(記録ではない)ことを伝える。track-ui.js は記録で増えたときだけ未出力にする
-  onTrackPointAppended?.({ recorded: false });
+  onTrackChanged?.({ recorded: false });
   saveTrackToStorage();
   return loaded;
 }

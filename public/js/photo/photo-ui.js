@@ -1,6 +1,8 @@
 // 写真の操作(表示設定パネルの「写真を撮影」とその周り。移動経路の記録とは別の機能)
 // - 「写真を撮影」トグルと、カメラボタン(メニューボタンの左)・写真の表示の「追加撮影」
-// - 撮影(アプリ内カメラ → 位置の取り直し → 保存)と、その日の最初の撮影での「クリア/追加/中止」の確認
+// - 撮影(アプリ内カメラ → 位置の取り直し → 保存)と、その日の最初の撮影での「クリア/追加/中止」の確認。
+//   移動経路の記録中の撮影は、撮影地点を写真の名前付きの記録点として経路にも入れる
+//   (GPX の <trkpt> の <name>。→ track.js の addPhotoPointToTrack)
 // - 枚数が上限に近づいたときの警告
 // - パネルの枚数・「未出力あり/出力済み」・KMZ 読み込み・出力・クリア
 // 写真のデータは photos.js、カメラは camera.js、写真の表示・一覧は photo-view.js、
@@ -12,6 +14,7 @@ import {
 import { isCameraSupported, openCamera, setCameraStatus } from './camera.js';
 import { isZipFile, loadPhotoBytes, buildPhotosKmz, parsePhotosKmz } from './kmz.js';
 import { capturePhotoPosition } from '../map/geolocation.js';
+import { addPhotoPointToTrack, renameTrackPoint } from '../track/track.js';
 import { openPhotoView, isPhotoViewOpen, refreshPhotoViewIndex, commitPhotoViewName } from './photo-view.js';
 import { PHOTO_EXPORT_SEQ_KEY, PHOTO_SHOOT_CONFIRMED_KEY, PHOTO_MAX_COUNT, PHOTO_WARN_RATIO } from '../common/config.js';
 import { t } from '../common/i18n.js';
@@ -407,7 +410,9 @@ function shootFromPhotoView() {
   openPhotoCameraNow();
 }
 
-// 撮った1枚を保存する: 位置を取り直してから写真を保存する(移動経路には何も書かない)。
+// 撮った1枚を保存する: 位置を取り直してから写真を保存する。
+// 移動経路の記録中なら、撮影地点を記録点として経路に入れて写真の名前を付ける
+// (記録中でなければ経路には何も書かない)。写真を保存できなかったときは、付けた名前を外す。
 // 位置が分からないときは保存しない(撮影地点の無い写真は地図に出せず、KMZ にも書けないため)。
 // 保存が済んだら、カメラを閉じて撮った写真の表示を開く(撮影後のカメラ画面は残さない)。
 // 保存を待つ間に × などでカメラが閉じられていたら、表示は開かずトーストで知らせる
@@ -415,6 +420,7 @@ async function handlePhotoShot({ blob, timeMs, closeIfWaiting }) {
   const name = t('photo.defaultName', { n: getPhotoCount() + pendingShots + 1 });
   pendingShots++;
   setCameraStatus(t('photo.locating', { name }));
+  let trackPointTimeMs = null;
   try {
     const latlng = await capturePhotoPosition();
     if (!latlng) {
@@ -422,7 +428,8 @@ async function handlePhotoShot({ blob, timeMs, closeIfWaiting }) {
       notify(t('photo.noPosition'), 'error');
       return;
     }
-    const photo = await addPhoto({ name, timeMs, lat: latlng[0], lng: latlng[1], blob });
+    trackPointTimeMs = addPhotoPointToTrack(latlng, name, timeMs);
+    const photo = await addPhoto({ name, timeMs, lat: latlng[0], lng: latlng[1], blob, trackPointTimeMs });
     logHistory(t('photo.saved', { name }), 'success');
     // 上限に近づいたら警告する(トーストで出す)。警告を出したときは保存のトーストは省く
     const warned = warnIfPhotosNearLimit();
@@ -434,7 +441,8 @@ async function handlePhotoShot({ blob, timeMs, closeIfWaiting }) {
       if (!warned) showToast(t('photo.saved', { name }));
     }
   } catch (err) {
-    // 保存できなかった(容量不足など)
+    // 保存できなかった(容量不足など)。経路に付けた写真の名前は外す(記録点そのものは残す)
+    renameTrackPoint(trackPointTimeMs, null);
     closeIfWaiting();
     notifyError('photo.saveFailed', err);
   } finally {

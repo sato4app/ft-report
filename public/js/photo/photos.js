@@ -1,6 +1,8 @@
 // 写真モジュール(「写真を撮影」で撮った写真の保持・地図への表示・端末への保存)
 // - 写真はアプリの中(IndexedDB の photos ストア)にだけ保存する。端末の写真アプリには残らない。
 // - 写真は移動経路とは別に扱う。経路の記録・読み込み・クリアでは触らず、写真の「クリア」でだけ消す。
+//   ただし移動経路の記録中に撮った写真は、撮影地点の記録点に写真の名前を付ける(photo-ui.js)ため、
+//   名前の変更・1枚の削除はその記録点の名前にも反映する(track.js の renameTrackPoint)。
 // - 地図には撮影地点にカメラの印を出し、押すと写真の表示(photo-view.js。名前の変更)を開く。
 // 撮影は camera.js、KMZ の出力・読み込みは kmz.js、画面の操作は photo-ui.js / photo-view.js が担う。
 import * as L from 'leaflet';
@@ -11,6 +13,7 @@ import { PHOTO_MAX_COUNT, PHOTO_MAX_EDGE_PX, PHOTO_JPEG_QUALITY, PHOTOS_UNEXPORT
 import { requestPersistentStorage } from '../data/tiles.js';
 import { readLocal, writeLocal } from '../common/storage.js';
 import { drawToJpeg } from '../common/utils.js';
+import { renameTrackPoint } from '../track/track.js';
 
 // 写真の一覧(撮影・読み込みの順)。各要素は次の形: {
 //   id:               保存のキー(撮影時刻 + 乱数)
@@ -18,14 +21,15 @@ import { drawToJpeg } from '../common/utils.js';
 //   timeMs:           撮影日時(ms。他のアプリの KMZ から読んだもので不明なら null)
 //   lat, lng:         撮影位置
 //   blob:             画像(JPEG)
+//   trackPointTimeMs: 移動経路の記録中に撮ったとき、撮影地点として経路に入れた記録点の記録時刻
+//                     (それ以外は null)。名前の変更・削除で、その記録点を探すのに使う
 //   marker:           地図上のカメラの印(保存はしない)
 // }
-// 以前の版で保存した写真には、撮影地点として経路に入れた記録点の時刻(trackPointTimeMs)が
-// 付いていることがあるが、今は使わない(経路と写真は結び付けない)。
 let photos = [];
 let onPhotoClick = null;    // 印が押されたとき(写真の表示を開く)
 let onPhotosChanged = null; // 枚数・出力済みかどうかが変わったとき(パネルの表示を更新する)
 const removedListeners = new Set();   // 写真が消えたときの受け手(addPhotosRemovedListener)
+const addedListeners = new Set();     // 写真が増えたときの受け手(addPhotosAddedListener)
 
 export function setPhotoHandlers({ onClick, onChanged } = {}) {
   onPhotoClick = onClick || null;
@@ -33,22 +37,39 @@ export function setPhotoHandlers({ onClick, onChanged } = {}) {
 }
 
 // 写真が消えたとき(1枚の削除・クリア)に知らせる。受け手は何個でも登録できる。登録を外す関数を返す。
-// 受け手 fn(ids) の ids は消えた写真の id の配列。写真の一覧から外した後に呼ぶ(getPhoto(id) は null を返す)。
-// 場所を検索(map/place-search.js)が、検索結果に載せた写真が消えたことを知るのに使う
+// 受け手 fn(ids, removed) の ids は消えた写真の id の配列、removed は消えた写真の写し
+// ({ id, name, timeMs, lat, lng } の配列。消す直前の名前)。写真の一覧から外した後に呼ぶ(getPhoto(id) は null を返す)。
+// 場所を検索(map/place-search.js)が、検索結果から外し、選んだ場所の履歴に消す前の名前を残すのに使う
 export function addPhotosRemovedListener(fn) {
   removedListeners.add(fn);
   return () => removedListeners.delete(fn);
 }
 
-function emitPhotosRemoved(ids) {
-  if (ids.length === 0) return;
-  for (const fn of [...removedListeners]) {
+// 写真が増えたとき(撮影・KMZ の読み込み)に知らせる。受け手 fn() は、一覧と地図に加えた後に呼ぶ。
+// 場所を検索が、選んだ場所の履歴の写真があるかを調べ直すのに使う(KMZ で同じ写真を読み込み直したとき)
+export function addPhotosAddedListener(fn) {
+  addedListeners.add(fn);
+  return () => addedListeners.delete(fn);
+}
+
+function emitToListeners(listeners, args, what) {
+  for (const fn of [...listeners]) {
     try {
-      fn(ids);
+      fn(...args);
     } catch (err) {
-      console.error('[photos] 写真が消えたときの受け手の処理で問題が発生しました:', err);
+      console.error(`[photos] 写真が${what}ときの受け手の処理で問題が発生しました:`, err);
     }
   }
+}
+
+function emitPhotosRemoved(removedPhotos) {
+  if (removedPhotos.length === 0) return;
+  const removed = removedPhotos.map(({ id, name, timeMs, lat, lng }) => ({ id, name, timeMs, lat, lng }));
+  emitToListeners(removedListeners, [removed.map((p) => p.id), removed], '消えた');
+}
+
+function emitPhotosAdded() {
+  emitToListeners(addedListeners, [], '増えた');
 }
 
 export function getPhotos() {
@@ -127,13 +148,13 @@ function newPhotoId(timeMs) {
 }
 
 function toRecord(photo) {
-  const { id, name, timeMs, lat, lng, blob } = photo;
-  return { id, name, timeMs, lat, lng, blob };
+  const { id, name, timeMs, lat, lng, blob, trackPointTimeMs } = photo;
+  return { id, name, timeMs, lat, lng, blob, trackPointTimeMs };
 }
 
 // 写真を1枚加える。先に端末へ保存し、保存できたときだけ一覧と地図に加える
 // (容量不足などで保存できないときは例外を投げる。呼び出し側で知らせる)。
-async function addPhotoInternal({ name, timeMs, lat, lng, blob }) {
+async function addPhotoInternal({ name, timeMs, lat, lng, blob, trackPointTimeMs }) {
   const photo = {
     id: newPhotoId(timeMs),
     name,
@@ -141,6 +162,7 @@ async function addPhotoInternal({ name, timeMs, lat, lng, blob }) {
     lat,
     lng,
     blob,
+    trackPointTimeMs: Number.isFinite(trackPointTimeMs) ? trackPointTimeMs : null,
     marker: null
   };
   await savePhotoRecord(toRecord(photo));
@@ -154,17 +176,20 @@ export async function addPhoto(fields) {
   const photo = await addPhotoInternal(fields);
   setUnexported(true);
   onPhotosChanged?.();
+  emitPhotosAdded();
   // 写真は端末の中にしか無いため、空き容量が少ないときに消されないよう永続化を依頼する
   requestPersistentStorage({ hasPhotos: true });
   return photo;
 }
 
 // 名前を変える(写真の表示から)。端末の保存も書き換える。
-// 出力済みの KMZ とは名前が違ってしまうため、未出力に戻す
+// 出力済みの KMZ とは名前が違ってしまうため、未出力に戻す。
+// 記録中に撮った写真なら、撮影地点の記録点の名前(GPX の <name>)も変える
 export async function renamePhoto(id, name) {
   const photo = getPhoto(id);
   if (!photo) return;
   photo.name = name;
+  renameTrackPoint(photo.trackPointTimeMs, name);
   // 印の title は、見た目を変えて作り直したときにも新しい名前になるよう options も直す
   if (photo.marker) photo.marker.options.title = name;
   photo.marker?.getElement()?.setAttribute('title', name);
@@ -175,22 +200,26 @@ export async function renamePhoto(id, name) {
 
 // 1枚を消す(写真の表示のごみ箱から)。一覧と地図からはすぐ消し、端末の保存はその後で消す
 // (消せなかったときは例外を投げる。呼び出し側で知らせる)。
-// 残りの写真の出力済みかどうかは変えない(残った写真は消す前と同じ状態のため)
+// 残りの写真の出力済みかどうかは変えない(残った写真は消す前と同じ状態のため)。
+// 記録中に撮った写真なら、撮影地点の記録点から名前を外す(記録点そのものは経路の一部として残す)
 export async function deletePhoto(id) {
   const index = photos.findIndex((p) => p.id === id);
   if (index < 0) return;
   const [photo] = photos.splice(index, 1);
   removeMarker(photo);
+  renameTrackPoint(photo.trackPointTimeMs, null);
   releaseThumb(id);
   if (photos.length === 0) setUnexported(false);
   onPhotosChanged?.();
-  emitPhotosRemoved([id]);
+  emitPhotosRemoved([photo]);
   await deletePhotoRecord(id);
 }
 
-// 全写真を消す(写真の「クリア」と、クリアを選んだ撮影・読み込みから photo-ui.js が呼ぶ)
+// 全写真を消す(写真の「クリア」と、クリアを選んだ撮影・読み込みから photo-ui.js が呼ぶ)。
+// 撮影地点の記録点の名前は外さない(KMZ を出力してから写真をクリアした後も、経路の GPX に
+// 撮影地点の名前が残るように。1枚の削除と違い、写真が要らなくなったことを表すわけではないため)
 export async function clearPhotos() {
-  const ids = photos.map((p) => p.id);
+  const removed = photos;
   for (const photo of photos) {
     removeMarker(photo);
     releaseThumb(photo.id);
@@ -198,7 +227,7 @@ export async function clearPhotos() {
   photos = [];
   setUnexported(false);
   onPhotosChanged?.();
-  emitPhotosRemoved(ids);
+  emitPhotosRemoved(removed);
   try { await clearPhotoRecords(); } catch { /* 保存を消せなくても表示は消す */ }
 }
 
@@ -291,6 +320,7 @@ export async function importPhotos(items, defaultName) {
     }
   } finally {
     onPhotosChanged?.();
+    if (added > 0) emitPhotosAdded();
   }
   if (added > 0) requestPersistentStorage({ hasPhotos: true });
   return { added, skipped: items.length - targets.length };

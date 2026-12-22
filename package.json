@@ -5,6 +5,9 @@
   "engines": {
     "node": ">=20.0.0"
   },
+  "scripts": {
+    "dev:local": "node scripts/dev-server.mjs"
+  },
   "dependencies": {
     "@vercel/blob": "^2.6.1"
   }

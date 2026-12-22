@@ -9,7 +9,8 @@
 // - 動的なJS文言(トースト・confirm・alert 等): 生成箇所で t(key, params) を呼ぶ。
 // - 変数埋め込みは {name} 形式(日英で語順が変わるため文字列連結はしない)。
 // - 地図データ(geojson)の名称は辞書に持たない。緊急ポイント・ルート・スポットは配信データの
-//   英語名(englishName)を使い(map-overlays.js の featureName)、通行止め等の地点名・理由は日本語のまま。
+//   英語名(englishName)を使い(ポップアップは表示言語の名前の下にもう一方の言語の名前も出す。
+//   map-overlays.js の featureNames)、通行止め等の地点名・理由は日本語のまま。
 
 import { LANGUAGE_KEY } from './config.js';
 import { readLocal, writeLocal } from './storage.js';
@@ -350,8 +351,11 @@ const DICT = {
   'explore.inputAria': { ja: '検索する名称', en: 'Name to search for' },
   'explore.placeholder': { ja: '名称・ID で検索', en: 'Search by name or ID' },
   'explore.ariaList': { ja: '検索結果', en: 'Search results' },
-  // 結果の下に出す、選んだ場所の履歴(5 件まで)の見出し
-  'explore.historyTitle': { ja: '最近選んだ場所', en: 'Recent Places' },
+  // 結果の下に出す、選んだ場所の履歴(20 件まで)の見出し
+  'explore.historyTitle': { ja: '過去に選んだ場所', en: 'Previously Selected' },
+  // 履歴が 5 件より多いときに、履歴の下に出すボタン(5 件 ⇔ 全部)
+  'explore.historyMore': { ja: 'もっと表示', en: 'Show more' },
+  'explore.historyLess': { ja: '少なく表示', en: 'Show less' },
   // 入力欄の下の 1 行。入力前は探せるものの説明、当たらなければその旨、当たれば並びの説明
   'explore.hint': {
     ja: '緊急ポイント(ID・名称)・ルート・スポット・写真の名前の一部で探します。',
@@ -369,9 +373,12 @@ const DICT = {
   'explore.kindRoute': { ja: 'ルート', en: 'Route' },
   'explore.kindSpot': { ja: 'スポット', en: 'Spot' },
   'explore.kindPhoto': { ja: '写真', en: 'Photo' },
+  // 過去に選んだ場所のうち、写真が消えたもの(位置と名前は選んだときのもので出す)。
+  // 括弧は半角(全角だと、枠の幅 14rem で「南西 12.3km · 」の後ろに収まらず「…」で切れる)
+  'explore.kindPhotoDeleted': { ja: '写真(削除済み)', en: 'Photo (deleted)' },
   // 一覧の各行の方角と距離(約 0m のときは距離だけ)
   'explore.rowInfo': { ja: '{direction} {distance}', en: '{direction} {distance}' },
-  // 枠を狭めた状態の、選んだ場所(押すと枠を広げる)の読み上げ。{label} は「③ E-06 名称」の形
+  // 枠を狭めた状態の、選んだ場所(押すと枠を広げる)の読み上げ。{label} は「E-06 名称」の形
   // (キーの名前は、たたんだ一覧を「バー」と呼んでいた 2026.102 までの名残)
   'explore.barAria': {
     ja: '{label}へ案内中。押すと枠を広げて検索結果の一覧を開きます',
@@ -404,12 +411,14 @@ const DICT = {
   'explore.dirSW': { ja: '南西', en: 'SW' },
   'explore.dirW': { ja: '西', en: 'W' },
   'explore.dirNW': { ja: '北西', en: 'NW' },
-  // 撮影地点まで約 30m 以内に入った(案内1回につき1度だけ)。{label} は「③ 写真3」の形
+  // 撮影地点まで約 30m 以内に入った(案内1回につき1度だけ)。{label} は場所の名前(「E-06 名称」「写真3」の形)
   'explore.arrived': { ja: '近くに着きました（{label}）', en: 'You are near {label}' },
 
   // ----- 位置情報 -----
   'geo.notSupported': { ja: 'この端末は位置情報に対応していません', en: 'This device does not support geolocation' },
   'geo.fetchFailed': { ja: '位置情報の取得に失敗: {message}', en: 'Failed to get location: {message}' },
+  // 現在地マーカー(青丸)のポップアップ。英語はマーカーの設定の「現在地点」(markerType.currentLocation)と同じ
+  'geo.currentLocationPopup': { ja: '現在地', en: 'Current Location' },
 
   // ----- 更新バナー -----
   'banner.tilesUpdated': {
@@ -529,12 +538,15 @@ const DICT = {
   'info.mapVersionNote': { ja: '（ダウンロード対象の地図指定）', en: '(Map tiles targeted for download)' },
   'info.mapdataVersion': { ja: 'ハイキングマップ：', en: 'Hiking Map:' },
   'info.mapdataVersionNote': { ja: '（緊急ポイント等を含む）', en: '(Includes emergency points, etc.)' },
-  'info.closuresVersion': { ja: '通行止め・通行困難地点：', en: 'Closed & Difficult Points:' },
+  // closures には通行止め・通行困難地点と使用禁止施設が入っている
+  'info.closuresVersion': { ja: '通行止め・使用禁止施設：', en: 'Closures & Closed Facilities:' },
   'info.ariaDataCounts': { ja: 'データ件数', en: 'Data counts' },
   'info.countPoints': { ja: 'ポイント', en: 'Points' },
   'info.countRoutes': { ja: 'ルート', en: 'Routes' },
   'info.countSpots': { ja: 'スポット', en: 'Spots' },
   'info.countClosures': { ja: '通行止め', en: 'Closures' },
+  // 使用禁止施設の件数。幅 360px の画面で表が収まるよう短くする(直上の行が「通行止め・使用禁止施設」)
+  'info.countFacilities': { ja: '施設', en: 'Facilities' },
   // バージョン履歴(見出し)。中身の文言は version-history.js
   'info.versionHistory': { ja: 'バージョン履歴', en: 'Version History' },
   'info.messages': { ja: 'メッセージ履歴', en: 'Message History' },
@@ -784,6 +796,7 @@ const DICT = {
   'markerType.spot': { ja: 'スポット', en: 'Spot' },
   'markerType.closureClosed': { ja: '通行止め地点', en: 'Closed Point' },
   'markerType.closureDifficult': { ja: '通行困難地点', en: 'Difficult Point' },
+  'markerType.facilityProhibited': { ja: '使用禁止施設', en: 'Closed Facility' },
   'markerType.currentLocation': { ja: '現在地点', en: 'Current Location' },
   'markerType.trackStart': { ja: '移動記録開始点', en: 'Track Start Point' },
   'markerType.trackCurrent': { ja: '移動記録現在地点', en: 'Track Current Point' },
@@ -791,7 +804,7 @@ const DICT = {
   'markerType.photo': { ja: '写真撮影地点', en: 'Photo Point' },
 
   // マーカー形状(config.js の MARKER_SHAPES の value と一致)。
-  // line / noThoroughfare / warning は形状を変更できない種別の読み上げ用
+  // line / noThoroughfare / warning / facilityLock / camera は形状を変更できない種別の読み上げ用
   'markerShape.circle': { ja: '円', en: 'Circle' },
   'markerShape.square': { ja: '四角', en: 'Square' },
   'markerShape.triangle': { ja: '三角', en: 'Triangle' },
@@ -800,17 +813,31 @@ const DICT = {
   'markerShape.line': { ja: '線', en: 'Line' },
   'markerShape.noThoroughfare': { ja: '通行止め', en: 'No Thoroughfare' },
   'markerShape.warning': { ja: '警戒', en: 'Warning' },
+  'markerShape.facilityLock': { ja: '鍵', en: 'Lock' },
   'markerShape.camera': { ja: 'カメラ', en: 'Camera' },
 
   // ----- 通行止め・通行困難地点(closures) -----
   // 本アプリは表示専用のため、マップのポップアップで使う文言
   // (kind 表示・理由・解除予定・更新日)のみを持つ。
+  // 解除予定・更新日は使用禁止施設のポップアップでも使う
   'closure.kindClosed': { ja: '通行止め', en: 'Closed' },
   'closure.kindDifficult': { ja: '通行困難', en: 'Difficult to pass' },
   'closure.popupReason': { ja: '理由: {reason}', en: 'Reason: {reason}' },
+  // 理由(reason)の値。MapEditor の登録理由の選択肢(工事・倒木・落石・その他)と同じ4つ。
+  // 値と ja は同じ文字にする(map-overlays.js の CLOSURE_REASON_KEYS が値でキーを引く)
+  'closure.reasonConstruction': { ja: '工事', en: 'Construction' },
+  'closure.reasonFallenTree': { ja: '倒木', en: 'Fallen tree' },
+  'closure.reasonRockfall': { ja: '落石', en: 'Rockfall' },
+  'closure.reasonOther': { ja: 'その他', en: 'Other' },
   'closure.popupReopen': { ja: '解除予定: {date}', en: 'Expected to Reopen: {date}' },
   'closure.popupReopenPassed': { ja: '（予定日を過ぎています）', en: ' (date has passed)' },
-  'closure.popupUpdated': { ja: '更新日: {date}', en: 'Updated: {date}' }
+  'closure.popupUpdated': { ja: '更新日: {date}', en: 'Updated: {date}' },
+
+  // ----- 使用禁止施設(closures に同居する type=facility) -----
+  // ポップアップの2行目「使用禁止施設: {区分}」と、区分(kind)の表示名
+  'facility.popupKind': { ja: '使用禁止施設: {kind}', en: 'Closed Facility: {kind}' },
+  'facility.kindProhibited': { ja: '使用禁止', en: 'Out of use' },
+  'facility.kindOther': { ja: 'その他', en: 'Other' }
 };
 
 // 翻訳文字列を返す。params は {name} 形式のプレースホルダを置換する。

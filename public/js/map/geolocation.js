@@ -458,7 +458,8 @@ function showOrUpdateCurrentMarker(latlng) {
       icon: currentMarkerIcon(),
       zIndexOffset: CURRENT_MARKER_Z_OFFSET
     }).addTo(getMap());
-    currentLocationMarker.bindPopup('現在地');
+    // 言語の切替は再読み込みを伴うため、作ったときの言語の文言のままでよい
+    currentLocationMarker.bindPopup(t('geo.currentLocationPopup'));
   } else {
     currentLocationMarker.setLatLng(latlng);
   }

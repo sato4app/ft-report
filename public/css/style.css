@@ -436,6 +436,12 @@ textarea {
   filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.55));
 }
 
+/* 地図データのポップアップの、表示言語でない方の名前(表示言語の名前の下の行。map-overlays.js の featurePopupHtml) */
+.popup-name-alt {
+  font-size: 0.85em;
+  color: #4b5563;
+}
+
 /* ===== 初期画面 ===== */
 .view-home {
   position: relative;
@@ -711,13 +717,13 @@ body.view-state-map .leaflet-control-container {
   margin: 0.4rem 0;
 }
 
-/* データ件数(ポイント/ルート/スポット/通行止め):
+/* データ件数(ポイント/ルート/スポット/通行止め/施設):
    情報・言語/Info & Language モーダルの「バージョン情報」内に、横一列・中央寄せで表示する。
    ラベル行(1行目)+値行(2行目)の2行表・罫線なし。
    margin-left: auto で表を右に寄せ、右余白は info-value の
    padding-right(1.5rem)と同じにして、表の右端を上の info-row の
-   値(通行止め・通行困難地点)のテキスト右端に合わせる。
-   上の余白は、直上のバージョン行(通行止め・通行困難地点)と続いて見えないよう
+   値(通行止め・使用禁止施設)のテキスト右端に合わせる。
+   上の余白は、直上のバージョン行(通行止め・使用禁止施設)と続いて見えないよう
    約0.5行分(本文 0.9rem = 14.4px の半分ほど)空ける */
 .feature-counts-table {
   margin: 0.65rem 1.5rem 0.4rem auto;
@@ -725,9 +731,11 @@ body.view-state-map .leaflet-control-container {
   white-space: nowrap;
 }
 
+/* 列の間隔(左の余白)は、5列が幅 360px の画面に収まる幅にする
+   (日本語で表の幅 約270px。値の右端に揃えたときに使える幅は約280px) */
 .feature-counts-table th,
 .feature-counts-table td {
-  padding: 0 0 0 0.9rem;
+  padding: 0 0 0 0.6rem;
   text-align: center;
 }
 
@@ -1153,22 +1161,54 @@ body.view-state-map .leaflet-control-container {
   border-bottom: 1px solid #e5e7eb;
 }
 
-/* 履歴の行の時計の印(番号の位置に出す) */
-.explore-no svg {
-  display: block;
-  margin: 0 auto;
-  color: #6b7280;
+/* 履歴の下の「もっと表示」(V)・「少なく表示」(^)。履歴が 5 件より多いときだけ出す。
+   印は下向き(V)で描き、全部出しているとき(aria-expanded="true")は回して上向き(^)にする */
+.explore-history-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
+  width: 100%;
+  min-height: 40px;
+  padding: 0.25rem 0.75rem;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #2c7a3d;
+  cursor: pointer;
 }
 
-/* 1 件に 1 行。左に番号、中に名前(1 行目)と方角・距離・種類(2 行目)、写真なら右に縮小画像。
-   長い名前は 1 行に収めて「…」で切る */
+.explore-history-more[hidden] {
+  display: none;
+}
+
+.explore-history-more svg {
+  flex: none;
+  display: block;
+  transition: transform 0.15s;
+}
+
+.explore-history-more[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+@media (hover: hover) {
+  .explore-history-more:hover {
+    background: #f3f4f6;
+  }
+}
+
+/* 1 件に 1 行。名前(1 行目)と方角・距離・種類(2 行目)、写真なら右に縮小画像(結果と履歴で同じ形。番号は付けない)。
+   長い名前は 1 行に収めて「…」で切る。左の余白は、一覧の上の 1 行・履歴の見出しの文字とそろえる(0.75rem) */
 .explore-row {
   display: flex;
   align-items: center;
   gap: 0.4rem;
   width: 100%;
   min-height: 48px;
-  padding: 0.25rem 0.5rem 0.25rem 0.6rem;
+  padding: 0.25rem 0.5rem 0.25rem 0.75rem;
   border: 0;
   border-bottom: 1px solid #f3f4f6;
   background: transparent;
@@ -1189,14 +1229,6 @@ body.view-state-map .leaflet-control-container {
 .explore-row.is-target {
   background: var(--explore-target-row-bg);
   box-shadow: inset 4px 0 0 var(--explore-target-row-accent);
-}
-
-.explore-no {
-  flex: none;
-  min-width: 1.6em;
-  font-weight: 700;
-  color: #2c7a3d;
-  font-variant-numeric: tabular-nums;
 }
 
 .explore-main {
@@ -1248,7 +1280,7 @@ body.view-state-map .leaflet-control-container {
   color: #6b7280;
 }
 
-/* 枠を狭めた状態の中身: 選んだ場所の番号と名前(1 行目)と、方角と距離(2 行目)。押すと枠を広げる */
+/* 枠を狭めた状態の中身: 選んだ場所の名前(1 行目)と、方角と距離(2 行目)。押すと枠を広げる */
 .explore-current {
   display: flex;
   flex-direction: column;
@@ -1926,10 +1958,14 @@ body.view-state-map .leaflet-control-container {
   padding: 0.3rem 0;
 }
 
+/* 種別名が2行になるときは、語の途中ではなく、空白や括弧の前で折り返す(keep-all)。
+   それでも収まらない狭い画面では、はみ出さずに語の途中で折り返す */
 .marker-label {
   flex: 1;
   font-size: 0.9rem;
   color: #222;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .marker-controls {
@@ -2581,6 +2617,8 @@ body.view-state-map .leaflet-control-container {
   color: #222;
   line-height: 1.4;
   word-break: break-word;
+  /* 1件の中の '\n' で改行する(同じ日の複数の項目を1件にまとめて書くため。→ version-history.js) */
+  white-space: pre-line;
 }
 
 /* 履歴消去ボタンを右寄せに配置 */
