@@ -78,11 +78,12 @@
   background: var(--ft-theme-hover);
 }
 
-/* ===== 起動時画面の倒木報告のボタン(発見報告・処理報告・設定) =====
+/* ===== 起動時画面の倒木報告のボタン(倒木報告・報告書作成・項目設定・管理者設定) =====
    ボタンは ft-main.js の addHomeButtons で作る。形は既存のメニューのボタン(.home-btn)と同じで、色だけ明るいオレンジ。
-   - 左寄せで縦に並べ、処理報告の下端を画面の上から 4 割の高さに合わせる(bottom: 60%)。
+   - 左寄せで縦に並べ、一番下の管理者設定の下端を画面の上から 4 割の高さに合わせる(bottom: 60%)。
+     それより下に置くと、右側の既存のメニューの幅の広いボタン(地図データのダウンロードなど)と重なるため。
      高さの基準は起動画像(style.css の .home-image の top: 50%)と同じ #viewHome の高さ。
-   - 設定(項目設定)は処理報告の下に置く(.ft-home-btn-below。列の外に出し、処理報告の位置を動かさない)。
+   - 高さの低い画面(横向き)では、4 つが上にはみ出すので、画面の上端から並べる。
    - 右側の既存のメニュー(.home-menu)は動かさない。
    - ボタンの幅は、いちばん広いものにそろえる(align-items: stretch)。 */
 .ft-home-menu {
@@ -110,13 +111,12 @@
   background: var(--ft-bright-hover);
 }
 
-/* 処理報告の下に置くボタン(設定。項目設定を開く)。列の流れから外して列のすぐ下に置くので、列の下端(処理報告)は
-   画面の上から 4 割のまま。幅は文字に合わせて狭くし、ボタンは列の左端にそろえる(ラベルはボタンの中で中揃え) */
-.ft-home-btn-below {
-  position: absolute;
-  top: calc(100% + 0.6rem);
-  left: 0;
-  width: max-content;
+/* 横向きなど、高さの低い画面(4 つのボタンの高さが、画面の上から 4 割に収まらない) */
+@media (max-height: 567px) {
+  .ft-home-menu {
+    top: 0.5rem;
+    bottom: auto;
+  }
 }
 
 /* ===== 報告の画面(発見報告・処理報告。ft-report-screen.js。仕様は docs/ft-funcspec-found.md・ft-funcspec-process.md) =====
@@ -518,4 +518,139 @@
 
 .ft-items-reset {
   padding-top: 0;
+}
+
+/* ===== 倒木報告・報告書作成の始め・管理者設定(仕様は docs/ft-funcspec-share.md) ===== */
+/* 倒木報告: 選んだ写真(縮小画像と番号) */
+.ft-tree-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.ft-tree-photos:empty {
+  display: none;
+}
+
+.ft-tree-photo {
+  position: relative;
+  width: 5rem;
+  height: 5rem;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #e5e7eb;
+}
+
+.ft-tree-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ft-tree-photo img:not([src]) {
+  visibility: hidden;
+}
+
+/* 報告書作成の始め: 倒木報告の一覧 */
+.ft-start-heading {
+  margin: 0.4rem 1rem 0.4rem;
+  font-size: 0.95rem;
+  color: #111;
+}
+
+.ft-start-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0 1rem 0.6rem;
+}
+
+.ft-start-note {
+  margin: 0;
+  font-size: 0.85rem;
+  color: #4b5563;
+}
+
+.ft-report-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.6rem 0.75rem;
+  font: inherit;
+  color: #111;
+  text-align: left;
+  background: #fff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.ft-report-card:hover {
+  background: var(--ft-theme-tint);
+  border-color: var(--ft-theme);
+}
+
+.ft-report-card-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6rem;
+  font-weight: 600;
+}
+
+.ft-report-card-head > span:last-child {
+  flex: none;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: #4b5563;
+}
+
+/* 報告内容は 2 行まで */
+.ft-report-card-body {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 0.85rem;
+  color: #4b5563;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* 管理者設定: 利用者 1 人分の枠 */
+.ft-user .ft-item-body {
+  padding-top: 0.6rem;
+}
+
+.ft-user input[readonly] {
+  color: #6b7280;
+  background: #f3f4f6;
+}
+
+.ft-user-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+}
+
+.ft-user-admin {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 44px;
+}
+
+.ft-user-admin input {
+  width: 1.3rem;
+  height: 1.3rem;
+  margin: 0;
+  accent-color: var(--ft-theme);
+}
+
+.ft-user-remove {
+  min-height: 40px;
+  padding: 0.3rem 1rem;
+}
+
+.ft-admin-me {
+  padding-top: 0.4rem;
 }

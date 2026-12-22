@@ -3,19 +3,21 @@
 // app.js の起動処理の最後で initFt() を 1 回呼ぶ。
 // ファイルを足したら、service-worker.js の SHELL_LOCAL_PATHS の「ft-report 専用」の区画にも足すこと。
 
-import { showToast } from '../common/messages.js';
 import { checkAppShellUpdate } from '../data/update.js';
 import { checkPublishedDataUpdate } from '../data/published-data.js';
-import { openReportScreen } from './ft-report-screen.js';
+import { openTreeReport } from './ft-tree-report.js';
+import { openReportStart } from './ft-report-start.js';
 import { openItemSettings } from './ft-item-settings.js';
+import { openAdminSettings } from './ft-admin-settings.js';
 
-// 起動時画面に足す、倒木報告のボタン(上から順に並べる)。open は押したときに開く画面(無ければ準備中)。
-// below の付いたボタンは、列の下端(処理報告の下端。画面の上から 4 割)より下に置く(ft-style.css の .ft-home-btn-below)。
-// (「探索・案内」のボタンは 2026-11-28 に外した。minoh-hiking の「場所を検索」に移したため)
+// 起動時画面に足す、倒木報告のボタン(上から順に並べる)。open は押したときに開く画面。
+// 2026-12-22 に、「発見報告・処理報告・設定」からこの 4 つに変えた(利用者の指示)。
+// 発見報告・処理報告は、「報告書作成」を開いた後に選ぶ
 const FT_HOME_BUTTONS = [
-  { id: 'ftBtnFind', label: '発見報告', open: () => openReportScreen('found') },       // docs/ft-funcspec-found.md
-  { id: 'ftBtnProcess', label: '処理報告', open: () => openReportScreen('process') },  // docs/ft-funcspec-process.md
-  { id: 'ftBtnItems', label: '設定', open: openItemSettings, below: true }   // 項目設定。docs/ft-funcspec-items.md
+  { id: 'ftBtnTree', label: '倒木報告', open: openTreeReport },         // docs/ft-funcspec-share.md の 2
+  { id: 'ftBtnReport', label: '報告書作成', open: openReportStart },    // docs/ft-funcspec-share.md の 3
+  { id: 'ftBtnItems', label: '項目設定', open: openItemSettings },      // docs/ft-funcspec-items.md
+  { id: 'ftBtnAdmin', label: '管理者設定', open: openAdminSettings }    // docs/ft-funcspec-share.md の 4
 ];
 
 // ft-report の初期化
@@ -33,20 +35,18 @@ function addHomeButtons() {
   nav.className = 'ft-home-menu';
   nav.setAttribute('aria-label', '倒木報告メニュー');
 
-  for (const { id, label, open, below } of FT_HOME_BUTTONS) {
+  for (const { id, label, open } of FT_HOME_BUTTONS) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = id;
     btn.className = 'home-btn ft-home-btn';   // 見た目は既存のメニューのボタン(.home-btn)と同じ
-    if (below) btn.classList.add('ft-home-btn-below');
     btn.textContent = label;
     btn.addEventListener('click', () => {
       // 既存のメニューのボタンと同じく、あわせてアプリと公開データの更新版を確認する
       // (app.js の checkForUpdates と同じ処理。app.js を書き換えないよう、ここで呼ぶ)
       checkAppShellUpdate();
       checkPublishedDataUpdate();
-      if (open) open();
-      else showToast(`「${label}」は準備中です`);   // まだ作っていない機能
+      open();
     });
     nav.appendChild(btn);
   }

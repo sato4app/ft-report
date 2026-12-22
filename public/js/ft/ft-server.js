@@ -1,0 +1,322 @@
+// サーバー(Firebase)とのやり取り。仕様は docs/ft-funcspec-share.md、用意のしかたは docs/ft-firebase-setup.md。
+// - 倒木報告と利用者の一覧を Firestore に置き、登録された利用者だけで共有する。
+//   だれが読み書きできるかは、Firestore のルール(docs/ft-firestore.rules)で決める(アプリの側では守れないため)。
+// - 利用者は Firebase Authentication のメールアドレスとパスワードでログインする(確認のメールで本人のものと確かめる)。
+// - Firebase の部品(SDK)は、使うときに初めて読み込む。使わない人の起動は遅くならず、
+//   サーバーにつながらなくても、ほかの機能(地図・報告書作成など)は動く。
+// データの置き場所:
+//   ftUsers/{メールアドレス(小文字)}  { name, email, admin, updatedAt, updatedBy }
+//   ftReports/{id}                    { reporterName, reportDate, body, photos: [{ id, name, timeMs, lat, lng }], createdBy, createdAt, updatedAt(直したとき) }
+//   ftReports/{id}/photos/{写真の id} { image(JPEG), createdBy }
+// 写真を Cloud Storage でなく Firestore に置くのは、Cloud Storage が有料のプランでしか使えないため。
+// Firestore の 1 件の上限(1 MiB)に収まるよう、大きい写真は縮めてから送る。
+import { FIREBASE_CONFIG } from './ft-firebase-config.js';
+import { drawToJpeg, errorText } from '../common/utils.js';
+
+const SDK_URL = 'https://www.gstatic.com/firebasejs/13.5.1';
+const USERS = 'ftUsers';
+const REPORTS = 'ftReports';
+
+// 待つ上限[ms]。電波が弱いと、成功も失敗もしないまま止まることがあるため
+const TIMEOUT_MS = 20000;
+const PHOTO_TIMEOUT_MS = 60000;
+
+// 報告書作成の一覧に出す倒木報告の数(新しい順)
+export const REPORT_LIST_LIMIT = 100;
+
+// 送る写真 1 枚の上限(Firestore の 1 件の上限 1 MiB より小さくする)
+const PHOTO_MAX_BYTES = 900 * 1024;
+// 上限を超える写真の縮め方(長辺 px, JPEG の品質)。上から順に試す
+const PHOTO_SHRINK_STEPS = [[1600, 0.7], [1600, 0.55], [1280, 0.6], [1024, 0.6]];
+
+// サーバーの接続先が書いてあるか
+export function isServerReady() {
+  return Boolean(FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId);
+}
+
+// ===== 失敗の文 =====
+const ERROR_TEXTS = {
+  'auth/invalid-credential': 'メールアドレスかパスワードが違います',
+  'auth/wrong-password': 'メールアドレスかパスワードが違います',
+  'auth/user-not-found': 'メールアドレスかパスワードが違います',
+  'auth/invalid-email': 'メールアドレスの形が正しくありません',
+  'auth/missing-password': 'パスワードを入れてください',
+  'auth/email-already-in-use': 'このメールアドレスは、パスワードを決め終わっています。「ログイン」から入ってください',
+  'auth/weak-password': 'パスワードは 6 文字以上にしてください',
+  'auth/password-does-not-meet-requirements': 'パスワードをもっと長く、複雑にしてください',
+  'auth/too-many-requests': '試した回数が多すぎます。しばらくしてからやり直してください',
+  'auth/user-disabled': 'このメールアドレスは使えなくなっています',
+  'auth/operation-not-allowed': 'サーバーのログインの設定がまだできていません',
+  'auth/configuration-not-found': 'サーバーのログインの設定がまだできていません',
+  'permission-denied': '許可されていない操作です。利用者として登録されているか確かめてください',
+  'resource-exhausted': 'サーバーの無料枠の上限に達しています',
+  'auth/network-request-failed': '通信できません',
+  'unavailable': '通信できません',
+  'unknown': '通信できません',   // Firestore は、圏外で通信できないときにこれを返す
+  'ft/timeout': '通信できません'
+};
+
+// 例外を、利用者に見せる日本語の文にする
+export function serverErrorText(err) {
+  if (ERROR_TEXTS[err?.code]) return ERROR_TEXTS[err.code];
+  if (err instanceof TypeError) return '通信できません';   // 部品を読み込めない・fetch の失敗(英語の文になる)
+  return errorText(err);
+}
+
+function withTimeout(promise, ms = TIMEOUT_MS) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(Object.assign(new Error('timeout'), { code: 'ft/timeout' })), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+// ===== 接続 =====
+let fbPromise = null;
+
+// Firebase の部品を読み込んでつなぐ(1 回だけ。失敗したら次に呼んだときにやり直す)。
+// 返す値: { A: 認証の部品, F: Firestore の部品, auth, db }
+function connect() {
+  if (!fbPromise) {
+    fbPromise = (async () => {
+      const [{ initializeApp }, A, F] = await Promise.all([
+        import(`${SDK_URL}/firebase-app.js`),
+        import(`${SDK_URL}/firebase-auth.js`),
+        import(`${SDK_URL}/firebase-firestore-lite.js`)
+      ]);
+      const app = initializeApp(FIREBASE_CONFIG);
+      // ログインした状態は、この端末のこのブラウザに残す(ログアウトするまで)
+      const auth = A.initializeAuth(app, { persistence: [A.indexedDBLocalPersistence, A.browserLocalPersistence] });
+      auth.languageCode = 'ja';   // 確認のメール・パスワードを決め直すメールの言語
+      return { A, F, auth, db: F.getFirestore(app) };
+    })();
+    fbPromise.catch(() => { fbPromise = null; });
+  }
+  return withTimeout(fbPromise);
+}
+
+// ===== ログイン =====
+// 今のログインの状態を調べる。返す値:
+//   { status: 'signedOut' }               … ログインしていない
+//   { status: 'unverified', email }       … 確認のメールのリンクをまだ押していない
+//   { status: 'notMember', email }        … 管理者設定の利用者に登録されていない
+//   { status: 'ok', email, name, admin }  … 使える
+export async function getSession() {
+  const { A, F, auth, db } = await connect();
+  await auth.authStateReady();
+  const user = auth.currentUser;
+  if (!user) return { status: 'signedOut' };
+  try {
+    // ルールが見るのはトークンの中の値なので、メールの確認が済んだらトークンを取り直す
+    const token = await withTimeout(A.getIdTokenResult(user));
+    if (!token.claims.email_verified) {
+      await withTimeout(A.reload(user));
+      if (!user.emailVerified) return { status: 'unverified', email: user.email };
+      await withTimeout(A.getIdToken(user, true));
+    }
+  } catch (err) {
+    // 利用者が消された・パスワードが変わったなどで、ログインが無効になっている
+    if (['auth/user-token-expired', 'auth/user-not-found', 'auth/invalid-user-token'].includes(err?.code)) {
+      await A.signOut(auth);
+      return { status: 'signedOut' };
+    }
+    throw err;
+  }
+  const email = normalizeEmail(user.email);
+  const snap = await withTimeout(F.getDoc(F.doc(db, USERS, email)));
+  if (!snap.exists()) return { status: 'notMember', email };
+  const data = snap.data();
+  return { status: 'ok', email, name: String(data.name ?? ''), admin: data.admin === true };
+}
+
+export async function signIn(email, password) {
+  const { A, auth } = await connect();
+  await withTimeout(A.signInWithEmailAndPassword(auth, normalizeEmail(email), password));
+}
+
+// 初めての人: パスワードを決め、本人のメールアドレスか確かめるメールを送る
+export async function signUp(email, password) {
+  const { A, auth } = await connect();
+  const { user } = await withTimeout(A.createUserWithEmailAndPassword(auth, normalizeEmail(email), password));
+  await withTimeout(A.sendEmailVerification(user));
+}
+
+export async function resendVerification() {
+  const { A, auth } = await connect();
+  if (auth.currentUser) await withTimeout(A.sendEmailVerification(auth.currentUser));
+}
+
+export async function sendPasswordReset(email) {
+  const { A, auth } = await connect();
+  await withTimeout(A.sendPasswordResetEmail(auth, normalizeEmail(email)));
+}
+
+export async function signOutServer() {
+  const { A, auth } = await connect();
+  await A.signOut(auth);
+}
+
+// ===== 利用者(管理者設定) =====
+export function normalizeEmail(email) {
+  return String(email ?? '').trim().toLowerCase();
+}
+
+// 利用者の一覧(名前の順): [{ email, name, admin }]
+export async function listUsers() {
+  const { F, db } = await connect();
+  const snap = await withTimeout(F.getDocs(F.collection(db, USERS)));
+  return snap.docs
+    .map((d) => ({ email: d.id, name: String(d.data().name ?? ''), admin: d.data().admin === true }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ja') || a.email.localeCompare(b.email));
+}
+
+// 利用者の変更をまとめて保存する(全部できるか、全部できないか)。
+// 変わった人だけを書く(同じときに別の人が直した利用者を、古い値で上書きしないため)。
+// set: 足す・書き換える利用者、remove: 消す利用者のメールアドレス
+export async function saveUsers({ set, remove }, updatedBy) {
+  const { F, db } = await connect();
+  const batch = F.writeBatch(db);
+  for (const email of remove) batch.delete(F.doc(db, USERS, email));
+  for (const { email, name, admin } of set) {
+    batch.set(F.doc(db, USERS, email), { name, email, admin, updatedAt: F.serverTimestamp(), updatedBy });
+  }
+  await withTimeout(batch.commit());
+}
+
+// ===== 倒木報告 =====
+// 新しい倒木報告の id。送るのに失敗してやり直すとき、同じ id を使えば二重にならない
+export function newReportId() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+async function fitPhoto(blob) {
+  if (blob.size <= PHOTO_MAX_BYTES) return blob;
+  const bitmap = await createImageBitmap(blob);
+  try {
+    for (const [edge, quality] of PHOTO_SHRINK_STEPS) {
+      const scale = Math.min(1, edge / Math.max(bitmap.width, bitmap.height));
+      const jpeg = await drawToJpeg(bitmap,
+        Math.max(1, Math.round(bitmap.width * scale)), Math.max(1, Math.round(bitmap.height * scale)), quality);
+      if (jpeg && jpeg.size <= PHOTO_MAX_BYTES) return jpeg;
+    }
+  } finally {
+    bitmap.close?.();
+  }
+  throw new Error('写真を送れる大きさに縮められませんでした');
+}
+
+// 画面で開いた後に、サーバーの倒木報告が直された・消されたとき
+function changedError() {
+  return Object.assign(new Error('この倒木報告は、ほかで直されたか消されています。開き直してください'), { code: 'ft/changed' });
+}
+
+// 倒木報告を送る・直す。
+// - 新しい写真を先に送り、報告の本体を最後に書く(途中で失敗しても、写真の欠けた報告が一覧に出ないようにするため)。
+// - 直すときは、外した写真の画像も消す。本体の書き換えと同時に行う(片方だけになるのを防ぐため)。
+// - 直す・消すことができるのは、送った本人だけ(docs/ft-firestore.rules)。
+// report:   { reporterName, reportDate('2026-12-22'), body, photos(選んだ順。新しい写真には画像 blob が要る) }
+// isEdit:   送った報告を直すとき true
+// uploaded: 画像を送り終えた写真の id(Set)。失敗してやり直すときに同じものを渡すと、続きから送る
+// onProgress(n, total): 新しい写真の n 枚目を送り始めるときに呼ぶ
+export async function saveReport(id, report, { me, isEdit, uploaded, onProgress }) {
+  const { F, db } = await connect();
+  const ref = F.doc(db, REPORTS, id);
+  const snap = await withTimeout(F.getDoc(ref));
+  if (isEdit && !snap.exists()) throw changedError();
+  // 新しく送るときも、前回書けたのに返事が届かなかっただけなら、もうサーバーにある。そのときは今の内容に直す
+  const before = snap.exists() ? snap.data().photos.map((p) => p.id) : [];
+
+  const newPhotos = report.photos.filter((p) => !before.includes(p.id) && !uploaded.has(p.id));
+  // 画像の無い写真は、直している間に別の端末で外されたもの(サーバーの画像も、もう消えている)
+  if (newPhotos.some((p) => !p.blob)) throw changedError();
+  for (const [i, photo] of newPhotos.entries()) {
+    onProgress(i + 1, newPhotos.length);
+    const jpeg = await fitPhoto(photo.blob);
+    const image = F.Bytes.fromUint8Array(new Uint8Array(await jpeg.arrayBuffer()));
+    await withTimeout(F.setDoc(F.doc(ref, 'photos', photo.id), { image, createdBy: me }), PHOTO_TIMEOUT_MS);
+    uploaded.add(photo.id);
+  }
+
+  const fields = {
+    reporterName: report.reporterName,
+    reportDate: report.reportDate,
+    body: report.body,
+    photos: report.photos.map(({ id: photoId, name, timeMs, lat, lng }) => ({
+      id: photoId, name: name || '', timeMs: Number.isFinite(timeMs) ? timeMs : null, lat, lng
+    }))
+  };
+  const now = new Set(report.photos.map((p) => p.id));
+  const removed = [...new Set([...before, ...uploaded])].filter((photoId) => !now.has(photoId));
+  await commitWithPhotoDeletes(F, db, ref, removed, (batch) => {
+    if (snap.exists()) batch.update(ref, { ...fields, updatedAt: F.serverTimestamp() });
+    else batch.set(ref, { ...fields, createdBy: me, createdAt: F.serverTimestamp() });
+  });
+}
+
+// 送った倒木報告を、写真の画像ごと消す
+export async function deleteReport(report) {
+  const { F, db } = await connect();
+  const ref = F.doc(db, REPORTS, report.id);
+  await commitWithPhotoDeletes(F, db, ref, report.photos.map((p) => p.id), (batch) => batch.delete(ref));
+}
+
+// 報告の本体の書き込みと、写真の画像の削除をまとめて行う(全部できるか、全部できないか)。
+// ルールがまとめて調べられる数に上限(20)があり、1 件ごとに利用者かどうかを調べるので、
+// 本体と写真 19 枚までを一度に行う。それより多い分(20 枚全部を外す・消すときの 1 枚)は、先に消す
+const DELETES_PER_BATCH = 19;
+async function commitWithPhotoDeletes(F, db, ref, photoIds, writeMain) {
+  const addDeletes = (batch, ids) => {
+    for (const photoId of ids) batch.delete(F.doc(ref, 'photos', photoId));
+  };
+  for (let i = DELETES_PER_BATCH; i < photoIds.length; i += DELETES_PER_BATCH) {
+    const first = F.writeBatch(db);
+    addDeletes(first, photoIds.slice(i, i + DELETES_PER_BATCH));
+    await withTimeout(first.commit());
+  }
+  const batch = F.writeBatch(db);
+  writeMain(batch);
+  addDeletes(batch, photoIds.slice(0, DELETES_PER_BATCH));
+  await withTimeout(batch.commit());
+}
+
+function toReport(d) {
+  const data = d.data();
+  return {
+    id: d.id,
+    reporterName: String(data.reporterName ?? ''),
+    reportDate: String(data.reportDate ?? ''),
+    body: String(data.body ?? ''),
+    photos: Array.isArray(data.photos) ? data.photos : [],
+    createdMs: data.createdAt?.toMillis?.() ?? 0
+  };
+}
+
+// 倒木報告の一覧(送った順の新しいものから REPORT_LIST_LIMIT 件)。写真の画像は含まない
+export async function listReports() {
+  const { F, db } = await connect();
+  const q = F.query(F.collection(db, REPORTS), F.orderBy('createdAt', 'desc'), F.limit(REPORT_LIST_LIMIT));
+  const snap = await withTimeout(F.getDocs(q));
+  return snap.docs.map(toReport);
+}
+
+// 自分が送った倒木報告の一覧(新しい順)。
+// 並べ替えはアプリの側で行う(サーバーで行うと、コンソールで索引を作ってもらう必要があるため)
+export async function listMyReports(me) {
+  const { F, db } = await connect();
+  const snap = await withTimeout(F.getDocs(F.query(F.collection(db, REPORTS), F.where('createdBy', '==', me))));
+  return snap.docs.map(toReport).sort((x, y) => y.createdMs - x.createdMs);
+}
+
+// 倒木報告の写真を、画像(blob)付きで読む。返す写真は photos.js の写真と同じ形({ id, name, timeMs, lat, lng, blob })
+export async function loadReportPhotos(report, onProgress) {
+  const { F, db } = await connect();
+  const photos = [];
+  for (const [i, photo] of report.photos.entries()) {
+    onProgress(i + 1);
+    const snap = await withTimeout(F.getDoc(F.doc(db, REPORTS, report.id, 'photos', photo.id)), PHOTO_TIMEOUT_MS);
+    // 一覧を開いた後に、送った人が直したか、消した
+    if (!snap.exists()) throw changedError();
+    photos.push({ ...photo, blob: new Blob([snap.data().image.toUint8Array()], { type: 'image/jpeg' }) });
+  }
+  return photos;
+}

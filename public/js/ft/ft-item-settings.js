@@ -52,7 +52,7 @@ function buildDom() {
       </header>
       <div class="modal-body" data-ft-body>
         <div class="ft-tabs" role="tablist" aria-label="報告の種類">${tabs}</div>
-        <p class="modal-note ft-items-note">報告の入力の画面に出す項目、最初から入る値（初期値）、入力欄で選べる候補を決めます。「入力する」を外した項目は入力の画面に出さず、報告書では空欄になります。設定はこの端末（このブラウザ）の中にだけ保存され、ほかの人やほかの端末には影響しません。</p>        <div class="ft-items" data-ft-items></div>
+        <p class="modal-note ft-items-note">報告書作成の入力の画面に出す項目、最初から入る値（初期値）、入力欄で選べる候補を決めます。「入力する」を外した項目は入力の画面に出さず、報告書では空欄になります。設定はこの端末（このブラウザ）の中にだけ保存され、ほかの人やほかの端末には影響しません。</p>        <div class="ft-items" data-ft-items></div>
         <div class="button-group button-group-row">
           <button type="button" class="btn btn-primary" data-ft-save>保存</button>
           <button type="button" class="btn btn-neutral" data-ft-cancel>キャンセル</button>

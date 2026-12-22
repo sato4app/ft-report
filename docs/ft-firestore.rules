@@ -1,0 +1,85 @@
+// ft-report(箕面倒木報告)の Firestore のルール。
+// Firebase コンソールの Firestore Database →「ルール」に、このファイルの中身を全部貼り付けて「公開」する
+// (手順は docs/ft-firebase-setup.md)。このファイルを直しただけでは、サーバーには反映されない。
+//
+// 読み書きできるのは「利用者」だけ。利用者とは、次の両方を満たす人:
+//   - メールアドレスとパスワードでログインし、確認のメールで本人のものと確かめてある
+//   - ftUsers(管理者設定の一覧)に、そのメールアドレスが登録されている
+// 管理者(admin)のフラグは、今は記録するだけで、ここでは見ない(2026-12-22 利用者の決定)。
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function myEmail() {
+      return request.auth.token.email.lower();
+    }
+    function isMember() {
+      return verified() && exists(/databases/$(database)/documents/ftUsers/$(myEmail()));
+    }
+
+    // 利用者の一覧。1 件の名前(id)は、小文字のメールアドレス
+    match /ftUsers/{email} {
+      // 登録されているかどうかは、本人なら登録の前でも確かめられる
+      allow get: if verified() && (email == myEmail() || isMember());
+      allow list: if isMember();
+      allow create, update: if isMember()
+        && request.resource.data.keys().hasOnly(['name', 'email', 'admin', 'updatedAt', 'updatedBy'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.email == email
+        && email == email.lower()
+        && request.resource.data.admin is bool
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy == myEmail();
+      // 自分は消せない(だれも入れなくなるのを防ぐ)
+      allow delete: if isMember() && email != myEmail();
+    }
+
+    // 倒木報告。直す・消すことができるのは、送った本人だけ
+    match /ftReports/{reportId} {
+      function validReport() {
+        return request.resource.data.keys().hasOnly(
+            ['reporterName', 'reportDate', 'body', 'photos', 'createdBy', 'createdAt', 'updatedAt'])
+        && request.resource.data.reporterName is string
+        && request.resource.data.reporterName.size() <= 100
+        && request.resource.data.reportDate is string
+        && request.resource.data.reportDate.size() <= 10
+        && request.resource.data.body is string
+        && request.resource.data.body.size() <= 5000
+        && request.resource.data.photos is list
+        && request.resource.data.photos.size() <= 20;
+      }
+      allow read: if isMember();
+      allow create: if isMember()
+        && validReport()
+        && request.resource.data.createdBy == myEmail()
+        && request.resource.data.createdAt == request.time;
+      allow update: if isMember()
+        && resource.data.createdBy == myEmail()
+        && validReport()
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      // もう無いもの(resource が null)は、消せたことにする(返事が届かず、やり直したときのため)
+      allow delete: if isMember()
+        && (resource == null || resource.data.createdBy == myEmail());
+
+      // 写真の画像。報告の本体より先に送るので、送った人を写真にも書いておき、それで本人かどうかを見る
+      match /photos/{photoId} {
+        allow read: if isMember();
+        allow create, update: if isMember()
+          && (resource == null || resource.data.createdBy == myEmail())
+          && request.resource.data.keys().hasOnly(['image', 'createdBy'])
+          && request.resource.data.createdBy == myEmail()
+          && request.resource.data.image is bytes
+          && request.resource.data.image.size() <= 1000000;
+        allow delete: if isMember()
+          && (resource == null || resource.data.createdBy == myEmail());
+      }
+    }
+  }
+}

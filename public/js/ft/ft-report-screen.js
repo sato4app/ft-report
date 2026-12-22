@@ -1,6 +1,7 @@
 // 報告の画面(発見報告・処理報告で共通)。仕様は docs/ft-funcspec-found.md(発見報告)と
 // docs/ft-funcspec-process.md(処理報告。発見報告との違いだけを書いている)。
-// 起動時画面の「発見報告」「処理報告」から openReportScreen('found' / 'process') で開く。
+// 起動時画面の「報告書作成」→ 始めの画面(ft-report-start.js)から、openReportScreen('found' / 'process') で開く。
+// 倒木報告(docs/ft-funcspec-share.md)から作るときは、その写真・報告者・報告内容が入った状態で始まる。
 // ① 写真の選択 →「次へ」→ ② 入力 →「出力」→ ③ ファイル名の確認 → 共有・保存。
 // 報告の種類で変わるのは、使う項目設定(報告の種類ごと)と、画面の見出し・知らせの文言だけ(REPORT_SCREENS)。
 // 報告書の様式・配置・地図・PDF は同じ。
@@ -19,6 +20,7 @@ import { blurActiveElement } from '../common/ui.js';
 import { showToast } from '../common/messages.js';
 import { downloadBlob } from '../common/file-export.js';
 import { errorText } from '../common/utils.js';
+import { createPhotoPicker } from './ft-photo-picker.js';
 import {
   FT_REPORT_MAX_PHOTOS, circledNumber, buildDateRange, formatPhotoTime, todayInputDate,
   defaultCaption, buildReport, defaultReportFileName, sanitizeFileName, loadMapFeatures, findNearestPoint,
@@ -46,25 +48,31 @@ let state = null;
 
 // ===== 開く・閉じる =====
 // type: 'found'(発見報告) / 'process'(処理報告)
-export function openReportScreen(type) {
-  if (state) return;
+// treeReport: もとにする倒木報告({ reporterName, body, photos(画像付き) })。端末の写真から作るときは null
+// 開けたら true、開けなかったら(写真が無いなど)false を返す
+export function openReportScreen(type, treeReport = null) {
+  if (state) return false;
   const screen = REPORT_SCREENS[type];
-  if (!screen) return;
-  if (getPhotos().length === 0) {
+  if (!screen) return false;
+  const source = treeReport?.photos.length > 0 ? reportPhotoSource(treeReport.photos) : devicePhotoSource();
+  if (source.photos.length === 0) {
     showToast(screen.noPhotos, { durationSec: 5 });
-    return;
+    return false;
   }
   state = {
     el: null,
     type,
     label: screen.label,                 // 画面の見出しに使う報告の名前
     settings: loadItemSettings(type),    // 項目設定(報告の種類ごと。入力する項目・初期値・候補)
-    selected: [],          // 選んだ写真の id(選んだ順)
+    treeReport,
+    source,                // 選べる写真(この端末の写真か、倒木報告の写真)
+    // 選んだ写真の id(選んだ順)。倒木報告の写真は、初めから全部を選んでおく
+    selected: source.fromReport ? source.photos.map((p) => p.id) : [],
+    picker: null,
     captions: new Map(),   // 写真の id → 見出し(選び直しても残す)
     dateKey: null,         // 日時の欄を作ったときの写真の組
     features: null,        // 地図データ(緊急ポイント・ルート)
     featuresPromise: null,
-    observer: null,
     pdf: null,             // 作った PDF と、そのときの報告書の中身
     busy: false,
     weatherBusy: false     // 天気・気温を調べている間
@@ -73,12 +81,40 @@ export function openReportScreen(type) {
   buildDom();
   renderPhotoGrid();
   showStep('select');
+  return true;
+}
+
+// ===== 選べる写真 =====
+// photos: 写真の一覧、get(id): 写真(無ければ null)、thumb(id): 縮小画像の URL(Promise)、close: 後始末
+// この端末の写真(開いている間に消されることがあるので、get は毎回 photos.js に聞く)
+function devicePhotoSource() {
+  return { fromReport: false, photos: getPhotos(), get: getPhoto, thumb: getPhotoThumbUrl, close() {} };
+}
+
+// 倒木報告の写真(サーバーから読んだもの。最大 20 枚なので、縮小せずそのまま出す)
+function reportPhotoSource(photos) {
+  const urls = new Map(photos.map((p) => [p.id, URL.createObjectURL(p.blob)]));
+  return {
+    fromReport: true,
+    photos,
+    get: (id) => photos.find((p) => p.id === id) || null,
+    thumb: (id) => Promise.resolve(urls.get(id) ?? null),
+    close() { for (const url of urls.values()) URL.revokeObjectURL(url); }
+  };
+}
+
+// 写真の選択の画面の説明
+function selectNote() {
+  if (state.source.fromReport) return '倒木報告の写真です。報告書に入れない写真は、押して外してください。外してからもう一度押すと、番号が最後になります。';
+  const note = `報告に入れる写真を、番号を付けたい順に押してください（${FT_REPORT_MAX_PHOTOS} 枚まで）。もう一度押すと外れます。`;
+  return state.treeReport ? `この倒木報告には写真がありません。この端末の写真から選んでください。${note}` : note;
 }
 
 function closeReportScreen() {
   if (!state || state.busy) return;
   blurActiveElement();
-  state.observer?.disconnect();
+  state.picker?.close();
+  state.source.close();
   for (const node of [state.el.modal, state.el.exportModal, state.el.busy]) node.remove();
   state = null;
 }
@@ -100,7 +136,7 @@ function buildDom() {
       </header>
 
       <div class="modal-body" data-step="select">
-        <p class="modal-subtitle">報告に入れる写真を、番号を付けたい順に押してください（${FT_REPORT_MAX_PHOTOS} 枚まで）。もう一度押すと外れます。</p>
+        <p class="modal-subtitle">${selectNote()}</p>
         <div class="photo-list-grid" data-ft-grid></div>
         <p class="ft-found-count" data-ft-count></p>
         <div class="button-group button-group-row">
@@ -302,6 +338,16 @@ function buildDom() {
   });
 
   applySettings();
+  applyTreeReport();
+}
+
+// 倒木報告から作るとき: 報告者を記入者に、報告内容を活動内容に入れる(空なら、項目設定の初期値のまま)。
+// 項目設定で「入力する」を外した項目には入れない
+function applyTreeReport() {
+  const { el, treeReport } = state;
+  if (!treeReport) return;
+  if (isEnabled('writer') && treeReport.reporterName) el.writer.value = treeReport.reporterName;
+  if (isEnabled('body') && treeReport.body) el.body.value = treeReport.body;
 }
 
 // 項目設定を入力の画面に当てはめる: 入力しない項目の欄を隠し、初期値と候補を入れる
@@ -355,84 +401,17 @@ function showStep(step) {
 
 // ===== ① 写真の選択 =====
 function renderPhotoGrid() {
-  const { el } = state;
-  el.grid.textContent = '';
-  // 縮小画像は、一覧の中で見える位置に近づいたタイルから作る(写真の一覧と同じ考え)
-  const loadThumb = (tile) => {
-    getPhotoThumbUrl(tile.dataset.id).then((url) => {
-      if (url) tile.querySelector('img').src = url;
-    });
-  };
-  state.observer = typeof IntersectionObserver === 'function'
-    ? new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue;
-        state.observer.unobserve(entry.target);
-        loadThumb(entry.target);
-      }
-    }, { root: el.selectBody, rootMargin: '200px' })
-    : null;
-
-  for (const photo of getPhotos()) {
-    const tile = document.createElement('button');
-    tile.type = 'button';
-    tile.className = 'photo-list-tile ft-found-tile';
-    tile.dataset.id = photo.id;
-    tile.setAttribute('aria-pressed', 'false');
-    const img = document.createElement('img');
-    img.alt = '';
-    const meta = document.createElement('span');
-    meta.className = 'photo-list-name';
-    const name = document.createElement('span');
-    name.textContent = photo.name || '';
-    const time = document.createElement('span');
-    time.textContent = formatPhotoTime(photo.timeMs);
-    meta.append(name, time);
-    const badge = document.createElement('span');
-    badge.className = 'ft-found-badge';
-    badge.hidden = true;
-    tile.append(img, meta, badge);
-    tile.addEventListener('click', () => toggleSelect(photo.id));
-    el.grid.append(tile);
-    if (state.observer) state.observer.observe(tile);
-    else loadThumb(tile);
-  }
-  updateSelection();
-}
-
-function toggleSelect(id) {
-  const i = state.selected.indexOf(id);
-  if (i >= 0) {
-    state.selected.splice(i, 1);   // 外す(後ろの番号が詰まる)
-  } else {
-    if (state.selected.length >= FT_REPORT_MAX_PHOTOS) {
-      showToast(`写真は ${FT_REPORT_MAX_PHOTOS} 枚まで選べます`);
-      return;
-    }
-    state.selected.push(id);
-    if (!state.captions.has(id)) state.captions.set(id, defaultCaption(getPhoto(id)));
-  }
-  updateSelection();
-}
-
-function updateSelection() {
-  const { el, selected } = state;
-  for (const tile of el.grid.children) {
-    const idx = selected.indexOf(tile.dataset.id);
-    const badge = tile.querySelector('.ft-found-badge');
-    badge.hidden = idx < 0;
-    badge.textContent = idx < 0 ? '' : circledNumber(idx + 1);
-    tile.classList.toggle('is-selected', idx >= 0);
-    tile.setAttribute('aria-pressed', String(idx >= 0));
-  }
-  el.count.textContent = `選んだ写真: ${selected.length} 枚`;
-  el.next.disabled = selected.length === 0;
+  const { el, source, selected } = state;
+  state.picker = createPhotoPicker({
+    grid: el.grid, scroller: el.selectBody, count: el.count,
+    photos: source.photos, getThumb: source.thumb, selected,
+    onChange: () => { el.next.disabled = selected.length === 0; }
+  });
 }
 
 // 選んだ写真(選んだ順)。開いている間に消された写真は除く
 function selectedPhotos() {
-  state.selected = state.selected.filter((id) => getPhoto(id));
-  return state.selected.map((id) => getPhoto(id));
+  return state.selected.map((id) => state.source.get(id)).filter(Boolean);
 }
 
 // ===== ② 入力 =====
@@ -441,7 +420,7 @@ function showInputStep() {
   if (photos.length === 0) return;
   const { el } = state;
   // 写真を選び直したら、日時の欄を作り直す(手で書き換えていても入れ直す。仕様 4.3)
-  const key = [...state.selected].sort().join(',');
+  const key = photos.map((p) => p.id).sort().join(',');
   if (key !== state.dateKey) {
     if (isEnabled('date')) el.date.value = buildDateRange(photos);
     state.dateKey = key;
@@ -458,11 +437,13 @@ function renderCaptions(photos) {
   const { el } = state;
   el.captions.textContent = '';
   photos.forEach((photo, i) => {
+    // 見出しの初めの値は写真の名前。直した見出しは、選び直しても残す
+    if (!state.captions.has(photo.id)) state.captions.set(photo.id, defaultCaption(photo));
     const row = document.createElement('div');
     row.className = 'ft-caption-row';
     const img = document.createElement('img');
     img.alt = '';
-    getPhotoThumbUrl(photo.id).then((url) => { if (url) img.src = url; });
+    state.source.thumb(photo.id).then((url) => { if (url) img.src = url; });
     const no = document.createElement('span');
     no.className = 'ft-caption-no';
     no.textContent = circledNumber(i + 1);
