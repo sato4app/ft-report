@@ -1,5 +1,5 @@
 // 倒木報告の画面(仕様 docs/ft-funcspec-share.md の 2)。起動時画面の「倒木報告」から開く。
-// 報告者・報告日・写真・報告内容を入れて「送信」すると、サーバー(ft-server.js)に保存され、
+// 報告者・報告日・場所・写真・報告内容を入れて「送信」すると、サーバー(ft-server.js)に保存され、
 // 登録された利用者が「報告書作成」(ft-report-start.js)で使える。
 // 自分が送った倒木報告は、「送った倒木報告を修正・削除」の一覧から選んで、直す・消すことができる。
 // - 使うにはログインが要る(ft-login.js)。
@@ -65,6 +65,7 @@ function setDraft(draft) {
   const { editing } = draft;
   el.reporter.value = editing ? editing.reporterName : session.name;
   el.date.value = editing ? editing.reportDate : todayInputDate();
+  el.place.value = editing ? editing.place : '';
   el.body.value = editing ? editing.body : '';
   el.heading.textContent = editing ? '倒木報告（修正）' : '倒木報告';
   el.note.textContent = editing
@@ -105,6 +106,10 @@ function buildDom() {
           <div class="ft-field">
             <label for="ftTreeDate">報告日</label>
             <input type="date" id="ftTreeDate" />
+          </div>
+          <div class="ft-field">
+            <label for="ftTreePlace">場所</label>
+            <input type="text" id="ftTreePlace" maxlength="200" autocomplete="off" />
           </div>
           <div class="ft-field">
             <span class="ft-field-title">写真</span>
@@ -150,6 +155,7 @@ function buildDom() {
     reporter: q('#ftTreeReporter'),
     reporterList: q('#ftTreeReporterList'),
     date: q('#ftTreeDate'),
+    place: q('#ftTreePlace'),
     body: q('#ftTreeBody'),
     chosen: q('[data-ft-chosen]'),
     send: q('[data-ft-send]'),
@@ -264,6 +270,7 @@ async function send() {
   const report = {
     reporterName: el.reporter.value.trim(),
     reportDate: el.date.value,
+    place: el.place.value.trim(),
     body: el.body.value.trim(),
     photos: draft.selected.map(draftPhoto).filter(Boolean)
   };
@@ -318,7 +325,7 @@ async function startEdit(id) {
   const report = state.sent.find((r) => r.id === id);
   if (!report) return;
   // 新しい倒木報告を書きかけていたら、消えることを確かめる
-  if (!draft.editing && (draft.selected.length > 0 || el.body.value.trim())
+  if (!draft.editing && (draft.selected.length > 0 || el.place.value.trim() || el.body.value.trim())
     && !window.confirm('書きかけの倒木報告は消えます。\n送った倒木報告を開きますか。')) return;
 
   // この端末に残っている写真は、端末のものを出す。無い写真だけを、サーバーから読む

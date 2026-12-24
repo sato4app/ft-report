@@ -50,7 +50,7 @@ export function openBusy(text) {
   };
 }
 
-// 倒木報告の一覧の 1 件ずつの枠(報告日・報告者・写真の枚数・報告内容)。押せるボタンで、data-ft-report に id が入る
+// 倒木報告の一覧の 1 件ずつの枠(報告日・報告者・写真の枚数・場所・報告内容。場所が空なら、その行は出さない)。押せるボタンで、data-ft-report に id が入る
 export function reportCardsHtml(reports) {
   return reports.map((r) => `
     <button type="button" class="ft-report-card" data-ft-report="${escapeHtml(r.id)}">
@@ -58,6 +58,7 @@ export function reportCardsHtml(reports) {
         <span>${escapeHtml(r.reportDate.replaceAll('-', '/'))}　${escapeHtml(r.reporterName || '（報告者なし）')}</span>
         <span>写真 ${r.photos.length} 枚</span>
       </span>
+      ${r.place ? `<span class="ft-report-card-place">${escapeHtml(r.place)}</span>` : ''}
       <span class="ft-report-card-body">${escapeHtml(r.body || '（報告内容なし）')}</span>
     </button>`).join('');
 }

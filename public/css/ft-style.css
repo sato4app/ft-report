@@ -605,6 +605,10 @@
   color: #4b5563;
 }
 
+.ft-report-card-place {
+  font-size: 0.85rem;
+}
+
 /* 報告内容は 2 行まで */
 .ft-report-card-body {
   display: -webkit-box;

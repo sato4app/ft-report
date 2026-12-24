@@ -6,7 +6,7 @@
 //   サーバーにつながらなくても、ほかの機能(地図・報告書作成など)は動く。
 // データの置き場所:
 //   ftUsers/{メールアドレス(小文字)}  { name, email, admin, updatedAt, updatedBy }
-//   ftReports/{id}                    { reporterName, reportDate, body, photos: [{ id, name, timeMs, lat, lng }], createdBy, createdAt, updatedAt(直したとき) }
+//   ftReports/{id}                    { reporterName, reportDate, place, body, photos: [{ id, name, timeMs, lat, lng }], createdBy, createdAt, updatedAt(直したとき) }
 //   ftReports/{id}/photos/{写真の id} { image(JPEG), createdBy }
 // 写真を Cloud Storage でなく Firestore に置くのは、Cloud Storage が有料のプランでしか使えないため。
 // Firestore の 1 件の上限(1 MiB)に収まるよう、大きい写真は縮めてから送る。
@@ -214,7 +214,7 @@ function changedError() {
 // - 新しい写真を先に送り、報告の本体を最後に書く(途中で失敗しても、写真の欠けた報告が一覧に出ないようにするため)。
 // - 直すときは、外した写真の画像も消す。本体の書き換えと同時に行う(片方だけになるのを防ぐため)。
 // - 直す・消すことができるのは、送った本人だけ(docs/ft-firestore.rules)。
-// report:   { reporterName, reportDate('2026-12-22'), body, photos(選んだ順。新しい写真には画像 blob が要る) }
+// report:   { reporterName, reportDate('2026-12-22'), place, body, photos(選んだ順。新しい写真には画像 blob が要る) }
 // isEdit:   送った報告を直すとき true
 // uploaded: 画像を送り終えた写真の id(Set)。失敗してやり直すときに同じものを渡すと、続きから送る
 // onProgress(n, total): 新しい写真の n 枚目を送り始めるときに呼ぶ
@@ -240,6 +240,7 @@ export async function saveReport(id, report, { me, isEdit, uploaded, onProgress 
   const fields = {
     reporterName: report.reporterName,
     reportDate: report.reportDate,
+    place: report.place,
     body: report.body,
     photos: report.photos.map(({ id: photoId, name, timeMs, lat, lng }) => ({
       id: photoId, name: name || '', timeMs: Number.isFinite(timeMs) ? timeMs : null, lat, lng
@@ -285,6 +286,7 @@ function toReport(d) {
     id: d.id,
     reporterName: String(data.reporterName ?? ''),
     reportDate: String(data.reportDate ?? ''),
+    place: String(data.place ?? ''),
     body: String(data.body ?? ''),
     photos: Array.isArray(data.photos) ? data.photos : [],
     createdMs: data.createdAt?.toMillis?.() ?? 0

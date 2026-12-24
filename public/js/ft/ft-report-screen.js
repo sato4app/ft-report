@@ -1,7 +1,7 @@
 // 報告の画面(発見報告・処理報告で共通)。仕様は docs/ft-funcspec-found.md(発見報告)と
 // docs/ft-funcspec-process.md(処理報告。発見報告との違いだけを書いている)。
 // 起動時画面の「報告書作成」→ 始めの画面(ft-report-start.js)から、openReportScreen('found' / 'process') で開く。
-// 倒木報告(docs/ft-funcspec-share.md)から作るときは、その写真・報告者・報告内容が入った状態で始まる。
+// 倒木報告(docs/ft-funcspec-share.md)から作るときは、その写真・報告者・場所・報告内容が入った状態で始まる。
 // ① 写真の選択 →「次へ」→ ② 入力 →「出力」→ ③ ファイル名の確認 → 共有・保存。
 // 報告の種類で変わるのは、使う項目設定(報告の種類ごと)と、画面の見出し・知らせの文言だけ(REPORT_SCREENS)。
 // 報告書の様式・配置・地図・PDF は同じ。
@@ -48,7 +48,7 @@ let state = null;
 
 // ===== 開く・閉じる =====
 // type: 'found'(発見報告) / 'process'(処理報告)
-// treeReport: もとにする倒木報告({ reporterName, body, photos(画像付き) })。端末の写真から作るときは null
+// treeReport: もとにする倒木報告({ reporterName, place, body, photos(画像付き) })。端末の写真から作るときは null
 // 開けたら true、開けなかったら(写真が無いなど)false を返す
 export function openReportScreen(type, treeReport = null) {
   if (state) return false;
@@ -341,12 +341,13 @@ function buildDom() {
   applyTreeReport();
 }
 
-// 倒木報告から作るとき: 報告者を記入者に、報告内容を活動内容に入れる(空なら、項目設定の初期値のまま)。
+// 倒木報告から作るとき: 報告者を記入者に、場所を場所に、報告内容を活動内容に入れる(空なら、項目設定の初期値のまま)。
 // 項目設定で「入力する」を外した項目には入れない
 function applyTreeReport() {
   const { el, treeReport } = state;
   if (!treeReport) return;
   if (isEnabled('writer') && treeReport.reporterName) el.writer.value = treeReport.reporterName;
+  if (isEnabled('place') && treeReport.place) el.place.value = treeReport.place;
   if (isEnabled('body') && treeReport.body) el.body.value = treeReport.body;
 }
 

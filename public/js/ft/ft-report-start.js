@@ -1,7 +1,7 @@
 // 報告書作成の始めの画面(仕様 docs/ft-funcspec-share.md の 3)。起動時画面の「報告書作成」から開く。
 // 報告の種類(発見報告・処理報告)と、もとにするもの(サーバーの倒木報告か、この端末の写真)を選び、
 // 報告の画面(ft-report-screen.js)を開く。
-// - 倒木報告を選ぶと、その写真・報告者・報告内容が入った状態から始まる。
+// - 倒木報告を選ぶと、その写真・報告者・場所・報告内容が入った状態から始まる。
 // - この端末の写真から作るときは、ログインもサーバーも要らない。
 import { blurActiveElement } from '../common/ui.js';
 import { showToast } from '../common/messages.js';
