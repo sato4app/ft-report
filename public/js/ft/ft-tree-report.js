@@ -3,6 +3,8 @@
 // 登録された利用者が「報告書作成」(ft-report-start.js)で使える。
 // 自分が送った倒木報告は、「送った倒木報告を修正・削除」の一覧から選んで、直す・消すことができる。
 // - 使うにはログインが要る(ft-login.js)。
+// - サーバーの接続先がまだ空の間(ft-firebase-config.js)は、ログインなしで入力の画面だけを開く。
+//   項目を画面で見て決めるためで、送信と、送った倒木報告の一覧は使えない。
 // - 写真はアプリの中の写真から選ぶ(選んだ順に番号が付く)。端末の写真は変えない・消さない。
 //   直すときは、倒木報告に入っている写真(端末からもう消したものも含む)が先に並ぶ。
 // - 送れなかったときは、入れた内容を残したまま画面に戻る(もう一度押せる)。閉じると消える。
@@ -16,7 +18,7 @@ import { createFtModal, openBusy, reportCardsHtml } from './ft-ui.js';
 import { createPhotoPicker } from './ft-photo-picker.js';
 import { requireLogin } from './ft-login.js';
 import {
-  newReportId, saveReport, deleteReport, listMyReports, loadReportPhotos, listUsers, serverErrorText
+  isServerReady, newReportId, saveReport, deleteReport, listMyReports, loadReportPhotos, listUsers, serverErrorText
 } from './ft-server.js';
 
 // 開いている間の状態(閉じたら null)
@@ -24,13 +26,14 @@ let state = null;
 
 export async function openTreeReport() {
   if (state) return;
-  const session = await requireLogin();
+  // 接続先がまだ空なら、だれでもない人として開く(送信はできない)
+  const session = isServerReady() ? await requireLogin() : { email: '', name: '' };
   if (!session || state) return;
   state = { session, draft: null, sent: [], picker: null, busy: false, el: null };
   buildDom();
   setDraft(newDraft());
   showStep('form');
-  fillReporterCandidates();
+  if (isServerReady()) fillReporterCandidates();
 }
 
 function closeTreeReport() {
@@ -70,11 +73,13 @@ function setDraft(draft) {
   el.heading.textContent = editing ? '倒木報告（修正）' : '倒木報告';
   el.note.textContent = editing
     ? '「保存」を押すと、サーバーの倒木報告が書き換わります。'
-    : '送信すると、写真と撮影地点を含めてサーバーに保存され、登録された利用者が見られるようになります。';
+    : isServerReady()
+      ? '送信すると、写真と撮影地点を含めてサーバーに保存され、登録された利用者が見られるようになります。'
+      : 'サーバー（Firebase）の準備がまだできていないため、送信はできません。入力の画面を確かめるためだけに使えます。閉じると、入れた内容は消えます。';
   el.send.textContent = editing ? '保存' : '送信';
   el.closeBtn.hidden = Boolean(editing);
   el.backBtn.hidden = !editing;
-  el.openSent.hidden = Boolean(editing);
+  el.openSent.hidden = Boolean(editing) || !isServerReady();
   el.remove.hidden = !editing;
   renderChosen();
 }
@@ -276,6 +281,10 @@ async function send() {
   };
   if (report.photos.length === 0 && !report.body) {
     showToast('写真か報告内容のどちらかを入れてください');
+    return;
+  }
+  if (!isServerReady()) {
+    showToast('サーバー（Firebase）の準備がまだできていないため、送信できません', { durationSec: 5 });
     return;
   }
   const isEdit = Boolean(draft.editing);
