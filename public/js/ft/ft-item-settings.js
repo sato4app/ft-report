@@ -181,7 +181,7 @@ function resetCurrent() {
 
 function save() {
   collectCurrent();
-  // 倒木報告は、写真も報告内容も無いと送信できない(ft-tree-report.js の send)
+  // 倒木報告は、写真も報告内容も無いと保存できない(ft-tree-report.js の save)
   const { tree } = state.drafts;
   if (!tree.photos.enabled && !tree.body.enabled) {
     switchGroup('tree');

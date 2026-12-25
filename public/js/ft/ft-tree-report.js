@@ -1,16 +1,16 @@
 // 倒木報告の画面(仕様 docs/ft-funcspec-share.md の 2)。起動時画面の「倒木報告」から開く。
-// 報告の種類・報告者・報告日・場所・写真・報告内容を入れて「送信」すると、サーバー(ft-server.js)に保存され、
+// 報告の種類・報告者・報告日・場所・写真・報告内容を入れて「保存」を押すと、サーバー(ft-server.js)に保存され、
 // 登録された利用者が「報告書作成」(ft-report-start.js)で使える。
-// 自分が送った倒木報告は、「送った倒木報告を修正・削除」の一覧から選んで、直す・消すことができる。
+// 自分が保存した倒木報告は、「保存した倒木報告を修正・削除」の一覧から選んで、直す・消すことができる。
 // - 使うにはログインが要る(ft-login.js)。
 // - サーバーの接続先がまだ空の間(ft-firebase-config.js)は、ログインなしで入力の画面だけを開く。
-//   項目を画面で見て決めるためで、送信と、送った倒木報告の一覧は使えない。
+//   項目を画面で見て決めるためで、保存と、保存した倒木報告の一覧は使えない。
 // - 入力する項目・初期値・候補は、項目設定(ft-item-settings.js)の「倒木報告」に従う。
 //   報告者には、ログインしている人の名前を入れておく(直せる。2026-12-25 利用者の指示)。
 // - 写真はアプリの中の写真から選ぶ(選んだ順に番号が付く)。端末の写真は変えない・消さない。
 //   直すときは、倒木報告に入っている写真(端末からもう消したものも含む)が先に並ぶ。
-// - 送れなかったときは、入れた内容を残したまま画面に戻る(もう一度押せる)。閉じると消える。
-// 画面は 1 つのモーダルの中で切り替える(showStep): form(入力) / photos(写真を選ぶ) / list(送った倒木報告)
+// - 保存できなかったときは、入れた内容を残したまま画面に戻る(もう一度押せる)。閉じると消える。
+// 画面は 1 つのモーダルの中で切り替える(showStep): form(入力) / photos(写真を選ぶ) / list(保存した倒木報告)
 import { getPhotos, getPhoto, getPhotoThumbUrl } from '../photo/photos.js';
 import { blurActiveElement } from '../common/ui.js';
 import { showToast } from '../common/messages.js';
@@ -31,7 +31,7 @@ let state = null;
 
 export async function openTreeReport() {
   if (state) return;
-  // 接続先がまだ空なら、だれでもない人として開く(送信はできない)
+  // 接続先がまだ空なら、だれでもない人として開く(保存はできない)
   const session = isServerReady() ? await requireLogin() : { email: '', name: '' };
   if (!session || state) return;
   state = {
@@ -54,8 +54,8 @@ function closeTreeReport() {
 }
 
 // ===== 書いている倒木報告(新しいものか、直しているもの) =====
-//   id           … 倒木報告の id。新しいものは、最初に「送信」を押したときに決める(id に送信の日時が入るため)。
-//                  送り直しても同じものを使う(二重に送らないため)
+//   id           … 倒木報告の id。新しいものは、最初に「保存」を押したときに決める(id に保存の日時が入るため)。
+//                  やり直しても同じものを使う(二重に保存しないため)
 //   editing      … 直している倒木報告(サーバーから読んだもの)。新しいものは null
 //   selected     … 選んだ写真の id(選んだ順)
 //   uploaded     … 画像を送り終えた写真の id(→ ft-server.js の saveReport)
@@ -112,9 +112,8 @@ function setDraft(draft) {
   el.note.textContent = editing
     ? '「保存」を押すと、サーバーの倒木報告が書き換わります。'
     : isServerReady()
-      ? '送信すると、写真と撮影地点を含めてサーバーに保存され、登録された利用者が見られるようになります。'
-      : 'サーバー（Firebase）の準備がまだできていないため、送信はできません。入力の画面を確かめるためだけに使えます。閉じると、入れた内容は消えます。';
-  el.send.textContent = editing ? '保存' : '送信';
+      ? '「保存」を押すと、写真と撮影地点を含めてサーバーに保存され、登録された利用者が見られるようになります。'
+      : 'サーバー（Firebase）の準備がまだできていないため、保存はできません。入力の画面を確かめるためだけに使えます。閉じると、入れた内容は消えます。';
   el.closeBtn.hidden = Boolean(editing);
   el.backBtn.hidden = !editing;
   el.openSent.hidden = Boolean(editing) || !isServerReady();
@@ -172,12 +171,12 @@ function buildDom() {
           </div>
         </div>
         <div class="button-group button-group-row">
-          <button type="button" class="btn btn-primary" data-ft-send></button>
+          <button type="button" class="btn btn-primary" data-ft-save>保存</button>
           <button type="button" class="btn btn-neutral" data-ft-close data-ft-close-new>閉じる</button>
           <button type="button" class="btn btn-neutral" data-ft-back>戻る</button>
         </div>
         <div class="button-group ft-items-reset">
-          <button type="button" class="btn btn-secondary" data-ft-open-sent>送った倒木報告を修正・削除</button>
+          <button type="button" class="btn btn-secondary" data-ft-open-sent>保存した倒木報告を修正・削除</button>
           <button type="button" class="btn btn-danger" data-ft-remove>この倒木報告を削除</button>
         </div>
       </div>
@@ -190,7 +189,7 @@ function buildDom() {
         </div>
       </div>
       <div class="modal-body" data-step="list" hidden>
-        <p class="modal-subtitle">修正・削除する倒木報告を押してください。自分（${escapeHtml(state.session.email)}）が送ったものだけが出ます。</p>
+        <p class="modal-subtitle">修正・削除する倒木報告を押してください。自分（${escapeHtml(state.session.email)}）が保存したものだけが出ます。</p>
         <div class="ft-start-list" data-ft-sent></div>
         <div class="button-group">
           <button type="button" class="btn btn-neutral" data-ft-list-back>新しい倒木報告に戻る</button>
@@ -210,7 +209,7 @@ function buildDom() {
     body: q('#ftTreeBody'),
     chosenList: q('[data-ft-chosen-list]'),
     chosen: q('[data-ft-chosen]'),
-    send: q('[data-ft-send]'),
+    save: q('[data-ft-save]'),
     closeBtn: q('[data-ft-close-new]'),
     backBtn: q('[data-ft-back]'),
     openSent: q('[data-ft-open-sent]'),
@@ -224,7 +223,7 @@ function buildDom() {
     renderChosen();
     showStep('form');
   });
-  state.el.send.addEventListener('click', send);
+  state.el.save.addEventListener('click', save);
   state.el.openSent.addEventListener('click', openSentList);
   state.el.backBtn.addEventListener('click', openSentList);
   state.el.remove.addEventListener('click', removeReport);
@@ -336,8 +335,8 @@ function renderChosen() {
   });
 }
 
-// ===== 送信・保存 =====
-async function send() {
+// ===== 保存 =====
+async function save() {
   if (!state || state.busy) return;
   const { el, session, draft } = state;
   const report = {
@@ -355,14 +354,14 @@ async function send() {
     return;
   }
   if (!isServerReady()) {
-    showToast('サーバー（Firebase）の準備がまだできていないため、送信できません', { durationSec: 5 });
+    showToast('サーバー（Firebase）の準備がまだできていないため、保存できません', { durationSec: 5 });
     return;
   }
   const isEdit = Boolean(draft.editing);
   draft.id ??= newReportId();
   const ok = await runBusy(
-    isEdit ? '倒木報告を保存しています。' : '倒木報告を送っています。',
-    isEdit ? '保存できませんでした。入れた内容は残っています' : '倒木報告を送れませんでした。入れた内容は残っています',
+    '倒木報告を保存しています。',
+    '倒木報告を保存できませんでした。入れた内容は残っています',
     (busy) => saveReport(draft.id, report, {
       me: session.email,
       isEdit,
@@ -371,31 +370,27 @@ async function send() {
     })
   );
   if (!ok) return;
-  if (isEdit) {
-    showToast('倒木報告を保存しました');
-    openSentList();
-  } else {
-    closeTreeReport();
-    showToast('倒木報告を送信しました');
-  }
+  if (isEdit) openSentList();
+  else closeTreeReport();
+  showToast('倒木報告を保存しました');
 }
 
-// ===== 送った倒木報告の修正・削除 =====
+// ===== 保存した倒木報告の修正・削除 =====
 async function openSentList() {
   const { el, session } = state;
   showStep('list');
-  el.sent.innerHTML = '<p class="ft-start-note">送った倒木報告を読み込んでいます…</p>';
+  el.sent.innerHTML = '<p class="ft-start-note">保存した倒木報告を読み込んでいます…</p>';
   try {
     const reports = await listMyReports(session.email);
     if (state?.el !== el) return;
     state.sent = reports;
     el.sent.innerHTML = reports.length > 0
       ? reportCardsHtml(reports)
-      : '<p class="ft-start-note">送った倒木報告はありません。</p>';
+      : '<p class="ft-start-note">保存した倒木報告はありません。</p>';
   } catch (err) {
-    console.warn('[ft] 送った倒木報告を読み込めませんでした:', err);
+    console.warn('[ft] 保存した倒木報告を読み込めませんでした:', err);
     if (state?.el !== el) return;
-    el.sent.innerHTML = `<p class="ft-start-note">送った倒木報告を読み込めませんでした（${escapeHtml(serverErrorText(err))}）。</p>
+    el.sent.innerHTML = `<p class="ft-start-note">保存した倒木報告を読み込めませんでした（${escapeHtml(serverErrorText(err))}）。</p>
       <button type="button" class="btn btn-secondary" data-ft-reload>もう一度読み込む</button>`;
   }
 }
@@ -407,7 +402,7 @@ async function startEdit(id) {
   if (!report) return;
   // 新しい倒木報告を書きかけていたら、消えることを確かめる
   if (!draft.editing && (draft.selected.length > 0 || el.place.value !== draft.initial.place || el.body.value !== draft.initial.body)
-    && !window.confirm('書きかけの倒木報告は消えます。\n送った倒木報告を開きますか。')) return;
+    && !window.confirm('書きかけの倒木報告は消えます。\n保存した倒木報告を開きますか。')) return;
 
   // この端末に残っている写真は、端末のものを出す。無い写真だけを、サーバーから読む
   const missing = report.photos.filter((p) => !getPhoto(p.id));

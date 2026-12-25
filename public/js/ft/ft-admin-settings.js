@@ -4,7 +4,7 @@
 //   list … 登録された利用者の一覧(所属・名前・管理者)。押すと form に進む
 //   form … 1 人分の所属・名前・メールアドレス・管理者を入れる・直す・消す
 // 一覧はサーバーにあり、全員で同じものを使う。
-// ここに登録したメールアドレスの人だけが、倒木報告を送る・見ることができる(docs/ft-firestore.rules)。
+// ここに登録したメールアドレスの人だけが、倒木報告を保存する・見ることができる(docs/ft-firestore.rules)。
 // - 管理者のフラグは、今は記録するだけ(2026-12-22 利用者の決定)。オンでもオフでも、使える機能は同じ。
 // - 「保存」「削除」は 1 人ずつ、その場でサーバーに書く。「キャンセル」「×」は保存しない。
 // - 自分は消せない・自分のメールアドレスは変えられない(だれも入れなくなるのを防ぐため)。
@@ -61,7 +61,7 @@ function buildDom() {
     onClose: closeAdminSettings,
     bodyHtml: `
       <div class="modal-body" data-step="list">
-        <p class="modal-note ft-items-note">ここに登録した人が、自分のメールアドレスでログインして、倒木報告を送ったり見たりできます。直す人を押してください。「管理者」は今は記録するだけで、使える機能は同じです。</p>
+        <p class="modal-note ft-items-note">ここに登録した人が、自分のメールアドレスでログインして、倒木報告を保存したり見たりできます。直す人を押してください。「管理者」は今は記録するだけで、使える機能は同じです。</p>
         <div class="ft-user-list">
           <div class="ft-user-row ft-user-row-head" aria-hidden="true"><span>所属</span><span>名前</span><span>管理者</span></div>
           <div data-ft-users></div>
@@ -193,16 +193,16 @@ async function save() {
   const { session, editing } = state;
   const user = collectUser();
   if (!user) return;
-  // ログインも、送った倒木報告・保存した報告書の持ち主も、メールアドレスで見分けている
+  // ログインも、保存した倒木報告・報告書の持ち主も、メールアドレスで見分けている
   if (editing && editing.email !== user.email
-    && !window.confirm(`メールアドレスを ${user.email} に変えますか。\n${user.name} は、新しいメールアドレスで「初めての方」からパスワードを決め直す必要があります。前のメールアドレスで送った倒木報告と保存した報告書は、直す・消すことができなくなります。`)) return;
+    && !window.confirm(`メールアドレスを ${user.email} に変えますか。\n${user.name} は、新しいメールアドレスで「初めての方」からパスワードを決め直す必要があります。前のメールアドレスで保存した倒木報告と報告書は、直す・消すことができなくなります。`)) return;
   const ok = await runBusy('保存しています。', '保存できませんでした', () => saveUser(user, editing?.email ?? '', session.email));
   if (ok) await reloadList('利用者を保存しました');
 }
 
 async function remove() {
   const { editing } = state;
-  if (!window.confirm(`${editing.name || editing.email} を利用者から削除しますか。\n削除した人は、倒木報告を送ったり見たりできなくなります。`)) return;
+  if (!window.confirm(`${editing.name || editing.email} を利用者から削除しますか。\n削除した人は、倒木報告を保存したり見たりできなくなります。`)) return;
   const ok = await runBusy('削除しています。', '削除できませんでした', () => deleteUser(editing.email));
   if (ok) await reloadList('利用者を削除しました');
 }

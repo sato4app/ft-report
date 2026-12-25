@@ -214,9 +214,9 @@ export async function saveAffiliations(affiliations, updatedBy) {
 
 // ===== 倒木報告・報告書で共通 =====
 // 新しい倒木報告・報告書の id。「今の日時(日本時間)-4 桁の乱数」の形(例: 20261225-1431-0427。2026-12-25 利用者の指示)。
-// - 送信・保存の日時が入るよう、最初に「送信」「保存」を押したときに呼ぶ。
+// - 保存の日時が入るよう、最初に「保存」を押したときに呼ぶ。
 // - 送るのに失敗してやり直すときは、同じ id を使う(二重にならないようにするため)。
-// - 乱数は、同じ分に送ったものの id が重ならないようにするため。端末の時差の設定によらず、日本時間にする
+// - 乱数は、同じ分に保存したものの id が重ならないようにするため。端末の時差の設定によらず、日本時間にする
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 export function newReportId() {
   const [date, time] = new Date(Date.now() + JST_OFFSET_MS).toISOString().split('T');
@@ -249,7 +249,7 @@ function changedError(collectionName) {
 // 本体と写真の画像を送る・直す。
 // - 新しい写真を先に送り、報告の本体を最後に書く(途中で失敗しても、写真の欠けた報告が一覧に出ないようにするため)。
 // - 直すときは、外した写真の画像も消す。本体の書き換えと同時に行う(片方だけになるのを防ぐため)。
-// - 直す・消すことができるのは、送った本人だけ(docs/ft-firestore.rules)。
+// - 直す・消すことができるのは、保存した本人だけ(docs/ft-firestore.rules)。
 // fields:   本体に書く項目(写真の一覧 photos は、写真の見出しなども含めて、呼ぶ側で作る)
 // photos:   写真(新しい写真には画像 blob が要る)
 // createFields: 最初に書くときだけ足す項目
@@ -311,7 +311,7 @@ export function saveReport(id, report, options) {
   return saveWithPhotos(REPORTS, id, { fields, photos }, options);
 }
 
-// 送った倒木報告を、写真の画像ごと消す
+// 保存した倒木報告を、写真の画像ごと消す
 export async function deleteReport(report) {
   const { F, db } = await connect();
   const ref = F.doc(db, REPORTS, report.id);
@@ -351,7 +351,7 @@ function toReport(d) {
   };
 }
 
-// 倒木報告の一覧(送った順の新しいものから REPORT_LIST_LIMIT 件)。写真の画像は含まない
+// 倒木報告の一覧(保存した順の新しいものから REPORT_LIST_LIMIT 件)。写真の画像は含まない
 export async function listReports() {
   const { F, db } = await connect();
   const q = F.query(F.collection(db, REPORTS), F.orderBy('createdAt', 'desc'), F.limit(REPORT_LIST_LIMIT));
@@ -359,7 +359,7 @@ export async function listReports() {
   return snap.docs.map(toReport);
 }
 
-// 自分が送った倒木報告の一覧(新しい順)。
+// 自分が保存した倒木報告の一覧(新しい順)。
 // 並べ替えはアプリの側で行う(サーバーで行うと、コンソールで索引を作ってもらう必要があるため)
 export async function listMyReports(me) {
   const { F, db } = await connect();
