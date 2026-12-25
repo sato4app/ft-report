@@ -27,7 +27,7 @@ import { errorText } from '../common/utils.js';
 import { createPhotoPicker } from './ft-photo-picker.js';
 import {
   FT_REPORT_MAX_PHOTOS, circledNumber, buildDateRange, formatPhotoTime, todayInputDate,
-  defaultCaption, buildReport, defaultReportFileName, sanitizeFileName, loadMapFeatures, nearestPointText
+  defaultCaption, buildReport, defaultReportFileName, sanitizeFileName, loadMapFeatures, nearestPointInfo
 } from './ft-report-data.js';
 import { FT_MAP_WARN_ZOOM } from './ft-report-map.js';
 import { estimateReportMapZoom, buildReportPdf } from './ft-report-layout.js';
@@ -601,7 +601,8 @@ function renderPlaceRef(photos) {
     el.refList.textContent = '';
     photos.forEach((photo, i) => {
       const li = document.createElement('li');
-      li.textContent = `${circledNumber(i + 1)} ${nearestPointText(features.points, photo)}`;
+      const near = nearestPointInfo(features.points, photo);
+      li.textContent = `${circledNumber(i + 1)} ${near ? `${near.id} ${near.name}（${near.offset}）` : '近くに緊急ポイントなし'}`;
       el.refList.append(li);
     });
     el.ref.hidden = false;

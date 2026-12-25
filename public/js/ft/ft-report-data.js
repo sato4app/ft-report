@@ -249,14 +249,14 @@ function findNearestPoint(points, lat, lng, maxMeters = 1000) {
   return best;
 }
 
-// 写真に最も近い緊急ポイント(1 km 以内)と、そこから見た撮影地点の方角(8 方位)・距離の文。
-// 例: C-20 しらみ地蔵（北東方向に約 40m）。1 km 以内に無ければ「近くに緊急ポイントなし」
-export function nearestPointText(points, photo) {
+// 写真に最も近い緊急ポイント(1 km 以内)と、そこから見た撮影地点の方角(8 方位)・距離。1 km 以内に無ければ null
+// 返す値: { id, name, offset }。offset は「北東方向に約 40m」の形
+export function nearestPointInfo(points, photo) {
   const near = findNearestPoint(points, photo.lat, photo.lng, 1000);
-  if (!near) return '近くに緊急ポイントなし';
+  if (!near) return null;
   const { point } = near;
   const m = near.meters < 100 ? Math.round(near.meters) : Math.round(near.meters / 10) * 10;
   // 0m のときは向きが決まらないので、方角を出さない
   const dir = m > 0 ? `${directionName8(bearingDegrees(point.lat, point.lng, photo.lat, photo.lng))}方向に` : '';
-  return `${point.id} ${point.name}（${dir}約 ${m}m）`;
+  return { id: point.id, name: point.name, offset: `${dir}約 ${m}m` };
 }

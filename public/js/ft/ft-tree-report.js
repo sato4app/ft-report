@@ -16,7 +16,7 @@ import { blurActiveElement } from '../common/ui.js';
 import { showToast } from '../common/messages.js';
 import { escapeHtml } from '../common/utils.js';
 import {
-  FT_REPORT_MAX_PHOTOS, circledNumber, formatPhotoDateTime, todayInputDate, loadMapFeatures, nearestPointText
+  FT_REPORT_MAX_PHOTOS, circledNumber, formatPhotoDateTime, todayInputDate, loadMapFeatures, nearestPointInfo
 } from './ft-report-data.js';
 import { createFtModal, openBusy, reportCardsHtml, reportTypeFieldHtml } from './ft-ui.js';
 import { createPhotoPicker } from './ft-photo-picker.js';
@@ -297,7 +297,7 @@ function openPhotoStep() {
   });
 }
 
-// 選んだ写真。上に「① 2026/12/25 10:00 倒木 C-20 しらみ地蔵（北東方向に約 40m）」(番号・撮影日時・写真の名前・
+// 選んだ写真。上に「① 2026/12/25 10:00 倒木 （B-21より北西方向に約 20m）」(番号・撮影日時・写真の名前・
 // 最も近い緊急ポイントからの方角と距離)の一覧、その下に縮小画像と番号を並べる
 function renderChosen() {
   const { el, draft } = state;
@@ -317,10 +317,11 @@ function renderChosen() {
     // 緊急ポイントは、地図データを読めてから足す(地図データをまだ端末に取得していなければ出さない)
     state.featuresPromise.then((features) => {
       if (!photo || !features?.points.length) return;
-      const near = document.createElement('span');
-      near.className = 'ft-tree-photo-near';
-      near.textContent = nearestPointText(features.points, photo);
-      text.append(' ', near);
+      const near = nearestPointInfo(features.points, photo);
+      const span = document.createElement('span');
+      span.className = 'ft-tree-photo-near';
+      span.textContent = near ? `（${near.id}より${near.offset}）` : '（近くに緊急ポイントなし）';
+      text.append(' ', span);
     });
     const item = document.createElement('span');
     item.className = 'ft-tree-photo';
