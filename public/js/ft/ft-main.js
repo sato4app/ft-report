@@ -9,15 +9,17 @@ import { openTreeReport } from './ft-tree-report.js';
 import { openReportStart } from './ft-report-start.js';
 import { openItemSettings } from './ft-item-settings.js';
 import { openAdminSettings } from './ft-admin-settings.js';
+import { openSettings } from './ft-settings.js';
 
 // 起動時画面に足す、倒木報告のボタン(上から順に並べる)。open は押したときに開く画面。
-// 2026-12-22 に、「発見報告・処理報告・設定」からこの 4 つに変えた(利用者の指示)。
-// 発見報告・処理報告は、「報告書作成」を開いた後に選ぶ
+// 2026-12-22 に「発見報告・処理報告・設定」から「倒木報告・報告書作成・項目設定・管理者設定」に変え、
+// 2026-12-25 に「管理者設定」を「利用者設定」に変えて「設定」を足した(どちらも利用者の指示。id は変えていない)
 const FT_HOME_BUTTONS = [
   { id: 'ftBtnTree', label: '倒木報告', open: openTreeReport },         // docs/ft-funcspec-share.md の 2
   { id: 'ftBtnReport', label: '報告書作成', open: openReportStart },    // docs/ft-funcspec-share.md の 3
   { id: 'ftBtnItems', label: '項目設定', open: openItemSettings },      // docs/ft-funcspec-items.md
-  { id: 'ftBtnAdmin', label: '管理者設定', open: openAdminSettings }    // docs/ft-funcspec-share.md の 4
+  { id: 'ftBtnAdmin', label: '利用者設定', open: openAdminSettings },   // docs/ft-funcspec-share.md の 4
+  { id: 'ftBtnSettings', label: '設定', open: openSettings }            // docs/ft-funcspec-share.md の 4.3
 ];
 
 // ft-report の初期化

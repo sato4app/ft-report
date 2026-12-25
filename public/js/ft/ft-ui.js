@@ -1,8 +1,11 @@
 // ft-report の画面部品(モーダルの枠・操作を受け付けない表示・倒木報告と報告書の一覧)。
-// 倒木報告・報告書作成の始めの画面・管理者設定・ログインで共通に使う。
+// 倒木報告・報告書作成の始めの画面・利用者設定・設定・ログインで共通に使う。
 // 画面はここで作って body に足す(index.html は書き換えない)。閉じるときに取り除く。
+import { blurActiveElement } from '../common/ui.js';
+import { showToast } from '../common/messages.js';
 import { escapeHtml } from '../common/utils.js';
 import { REPORT_TYPES, reportTypeLabel, formatPhotoDateTime } from './ft-report-data.js';
+import { serverErrorText } from './ft-server.js';
 
 // モーダルを作る。bodyHtml は見出しの下に置く中身(値を入れるときは、呼ぶ側で escapeHtml を通す)。
 // 「×」と、中身の data-ft-close の付いたボタンで onClose を呼ぶ。
@@ -51,7 +54,23 @@ export function openBusy(text) {
   };
 }
 
-// 報告の種類(発見報告・処理報告)を選ぶラジオボタン。倒木報告と報告の画面で共通。name はラジオボタンの組の名前
+// 処理している間、操作を受け付けない表示を出して task を行う。失敗したら「what（理由）」と知らせて false を返す
+export async function runBusy(text, what, task) {
+  blurActiveElement();
+  const busy = openBusy(text);
+  try {
+    await task();
+    return true;
+  } catch (err) {
+    console.error(`[ft] ${what}:`, err);
+    showToast(`${what}（${serverErrorText(err)}）`, { durationSec: 5 });
+    return false;
+  } finally {
+    busy.close();
+  }
+}
+
+// 報告の種類(発見報告・処理報告・処理未完了)を選ぶラジオボタン。倒木報告と報告の画面で共通。name はラジオボタンの組の名前
 export function reportTypeFieldHtml(name) {
   return `<fieldset class="ft-choice" data-ft-item="reportType">
             <legend>報告の種類</legend>

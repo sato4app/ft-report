@@ -78,12 +78,12 @@
   background: var(--ft-theme-hover);
 }
 
-/* ===== 起動時画面の倒木報告のボタン(倒木報告・報告書作成・項目設定・管理者設定) =====
+/* ===== 起動時画面の倒木報告のボタン(倒木報告・報告書作成・項目設定・利用者設定・設定) =====
    ボタンは ft-main.js の addHomeButtons で作る。形は既存のメニューのボタン(.home-btn)と同じで、色だけ明るいオレンジ。
-   - 左寄せで縦に並べ、一番下の管理者設定の下端を画面の上から 4 割の高さに合わせる(bottom: 60%)。
+   - 左寄せで縦に並べ、一番下の「設定」の下端を画面の上から 4 割の高さに合わせる(bottom: 60%)。
      それより下に置くと、右側の既存のメニューの幅の広いボタン(地図データのダウンロードなど)と重なるため。
      高さの基準は起動画像(style.css の .home-image の top: 50%)と同じ #viewHome の高さ。
-   - 高さの低い画面(横向き)では、4 つが上にはみ出すので、画面の上端から並べる。
+   - 高さの低い画面では、上にはみ出さないよう、ボタンの高さと間を詰める。横向きなど、それでも入らない画面では、上端から並べる。
    - 右側の既存のメニュー(.home-menu)は動かさない。
    - ボタンの幅は、いちばん広いものにそろえる(align-items: stretch)。 */
 .ft-home-menu {
@@ -111,8 +111,21 @@
   background: var(--ft-bright-hover);
 }
 
-/* 横向きなど、高さの低い画面(4 つのボタンの高さが、画面の上から 4 割に収まらない) */
-@media (max-height: 567px) {
+/* 高さの低い画面(5 つのボタンの高さ 約 280px が、画面の上から 4 割に収まらない): 高さと間を詰める(約 236px) */
+@media (max-height: 711px) {
+  .ft-home-menu {
+    gap: 0.25rem;
+  }
+
+  .ft-home-btn {
+    min-height: 44px;
+    padding-top: 0.4rem;
+    padding-bottom: 0.4rem;
+  }
+}
+
+/* 横向きなど、詰めても 4 割に収まらない画面: 上端から並べる */
+@media (max-height: 605px) {
   .ft-home-menu {
     top: 0.5rem;
     bottom: auto;
@@ -351,7 +364,7 @@
   width: auto;
 }
 
-/* 報告の種類(発見報告・処理報告)、通報先へ連絡・行政への連絡(要・不要・未選択) */
+/* 報告の種類(発見報告・処理報告・処理未完了)、通報先へ連絡・行政への連絡(要・不要・未選択) */
 .ft-choice {
   display: flex;
   flex-wrap: wrap;
@@ -360,6 +373,11 @@
   margin: 0;
   padding: 0;
   border: none;
+}
+
+/* 報告の種類は 3 つあるので、画面の幅 360px でも 1 行に入るよう、間を詰める */
+.ft-choice[data-ft-item="reportType"] {
+  column-gap: 0.8rem;
 }
 
 .ft-choice > legend {
@@ -524,7 +542,7 @@
   padding-top: 0;
 }
 
-/* ===== 倒木報告・報告書作成の始め・管理者設定(仕様は docs/ft-funcspec-share.md) ===== */
+/* ===== 倒木報告・報告書作成の始め・利用者設定(仕様は docs/ft-funcspec-share.md) ===== */
 /* 倒木報告: 横に並べた報告者・報告日の欄の高さをそろえる(日付の欄は、ブラウザによって高さが少し違うため) */
 #ftTreeModal .ft-field-row input {
   flex: 1 1 auto;
@@ -671,21 +689,52 @@
   -webkit-line-clamp: 2;
 }
 
-/* 管理者設定: 利用者 1 人分の枠 */
-.ft-user .ft-item-body {
-  padding-top: 0.6rem;
+/* 利用者設定: 利用者の一覧(所属・名前・管理者の 3 列)。1 行が 1 人で、押せるボタン */
+.ft-user-list {
+  padding: 0 1rem;
 }
 
-.ft-user input[readonly] {
-  color: #6b7280;
-  background: #f3f4f6;
-}
-
-.ft-user-foot {
-  display: flex;
+.ft-user-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 3.2rem;
   align-items: center;
-  justify-content: space-between;
-  min-height: 44px;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 48px;
+  padding: 0.4rem 0.5rem;
+  font: inherit;
+  color: #111;
+  text-align: left;
+  background: #fff;
+  border: none;
+  border-bottom: 1px solid #e5e7eb;
+  cursor: pointer;
+}
+
+.ft-user-row > span {
+  overflow-wrap: anywhere;
+}
+
+.ft-user-row > span:last-child {
+  text-align: center;
+}
+
+button.ft-user-row:hover {
+  background: var(--ft-theme-tint);
+}
+
+.ft-user-row-head {
+  min-height: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #4b5563;
+  border-bottom: 2px solid var(--ft-theme);
+  cursor: default;
+}
+
+/* 利用者設定: 1 人分の入力 */
+.ft-user-form {
+  padding-top: 0.75rem;
 }
 
 .ft-user-admin {
@@ -700,11 +749,6 @@
   height: 1.3rem;
   margin: 0;
   accent-color: var(--ft-theme);
-}
-
-.ft-user-remove {
-  min-height: 40px;
-  padding: 0.3rem 1rem;
 }
 
 .ft-admin-me {

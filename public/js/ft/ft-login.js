@@ -1,5 +1,5 @@
 // ログインの画面(仕様 docs/ft-funcspec-share.md の 5)。
-// 倒木報告・管理者設定を開くときと、報告書作成で倒木報告を使うときに、requireLogin() を呼ぶ。
+// 倒木報告・利用者設定を開くときと、報告書作成で倒木報告を使うときに、requireLogin() を呼ぶ。
 // ログイン済みで利用者に登録されていれば、画面を出さずにそのまま進む。
 // 画面は今の状態(getSession の status)で変わる:
 //   signedOut … メールアドレスとパスワード(ログイン / 初めての方)
@@ -86,8 +86,8 @@ function openLogin(firstSession) {
       const signUpMode = mode === 'signUp';
       body.innerHTML = `
         <p class="modal-subtitle">${signUpMode
-          ? '管理者設定に登録されたメールアドレスを入れ、このアプリで使うパスワードを決めてください。確かめるためのメールが届きます。'
-          : '管理者設定に登録されたメールアドレスでログインしてください。初めて使うときは、先に「初めての方」でパスワードを決めてください。'}</p>
+          ? '利用者設定に登録されたメールアドレスを入れ、このアプリで使うパスワードを決めてください。確かめるためのメールが届きます。'
+          : '利用者設定に登録されたメールアドレスでログインしてください。初めて使うときは、先に「初めての方」でパスワードを決めてください。'}</p>
         <form class="ft-form" data-ft-login-form>
           <div class="ft-field">
             <label for="ftLoginEmail">メールアドレス</label>
@@ -151,7 +151,7 @@ function openLogin(firstSession) {
 
     function renderNotMember() {
       body.innerHTML = `
-        <p class="modal-subtitle">${escapeHtml(session.email)} は、利用者として登録されていません。すでに使っている人に、「管理者設定」でこのメールアドレスを登録してもらってください。</p>
+        <p class="modal-subtitle">${escapeHtml(session.email)} は、利用者として登録されていません。すでに使っている人に、「利用者設定」でこのメールアドレスを登録してもらってください。</p>
         <div class="button-group">
           <button type="button" class="btn btn-primary" data-ft-check>もう一度確かめる</button>
           <button type="button" class="btn btn-secondary" data-ft-other>別のメールアドレスを使う</button>

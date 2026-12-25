@@ -4,7 +4,7 @@
 //
 // 読み書きできるのは「利用者」だけ。利用者とは、次の両方を満たす人:
 //   - メールアドレスとパスワードでログインし、確認のメールで本人のものと確かめてある
-//   - ftUsers(管理者設定の一覧)に、そのメールアドレスが登録されている
+//   - ftUsers(利用者設定の一覧)に、そのメールアドレスが登録されている
 // 管理者(admin)のフラグは、今は記録するだけで、ここでは見ない(2026-12-22 利用者の決定)。
 rules_version = '2';
 service cloud.firestore {
@@ -26,10 +26,13 @@ service cloud.firestore {
       allow get: if verified() && (email == myEmail() || isMember());
       allow list: if isMember();
       allow create, update: if isMember()
-        && request.resource.data.keys().hasOnly(['name', 'email', 'admin', 'updatedAt', 'updatedBy'])
+        && request.resource.data.keys().hasOnly(['name', 'affiliation', 'email', 'admin', 'updatedAt', 'updatedBy'])
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
         && request.resource.data.name.size() <= 100
+        // 所属は後から足した項目。古い版のアプリは書かないので、無くてもよい
+        && request.resource.data.get('affiliation', '') is string
+        && request.resource.data.get('affiliation', '').size() <= 100
         && request.resource.data.email == email
         && email == email.lower()
         && request.resource.data.admin is bool
@@ -39,12 +42,25 @@ service cloud.firestore {
       allow delete: if isMember() && email != myEmail();
     }
 
+    // 設定(起動時画面の「設定」)。全員で共通の 1 件だけで、利用者なら、だれでも見る・直すことができる。
+    // affiliations は利用者の所属の候補(50 個まで。1 つ 100 字までなのは、アプリの側で守る)
+    match /ftSettings/common {
+      allow get: if isMember();
+      allow create, update: if isMember()
+        && request.resource.data.keys().hasOnly(['affiliations', 'updatedAt', 'updatedBy'])
+        && request.resource.data.affiliations is list
+        && request.resource.data.affiliations.size() <= 50
+        && request.resource.data.affiliations.join('').size() <= 5000
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.updatedBy == myEmail();
+    }
+
     // 倒木報告。直す・消すことができるのは、送った本人だけ
     match /ftReports/{reportId} {
       function validReport() {
         return request.resource.data.keys().hasOnly(
             ['reportType', 'reporterName', 'reportDate', 'place', 'body', 'photos', 'createdBy', 'createdAt', 'updatedAt'])
-        && request.resource.data.reportType in ['found', 'process', '']
+        && request.resource.data.reportType in ['found', 'process', 'incomplete', '']
         && request.resource.data.reporterName is string
         && request.resource.data.reporterName.size() <= 100
         && request.resource.data.reportDate is string
@@ -95,7 +111,7 @@ service cloud.firestore {
              'reportTo', 'reportMeans', 'reportDate', 'participants', 'body', 'contactReportTo', 'contactGov', 'notes',
              'photos', 'treeReportId', 'createdBy', 'createdAt', 'updatedAt'])
         && d.title is string && d.title.size() <= 201   // 1 行目と 2 行目(100 字ずつ)を改行でつないだもの
-        && d.reportType in ['found', 'process', '']
+        && d.reportType in ['found', 'process', 'incomplete', '']
         && d.caseId is string && d.caseId.size() <= 100
         && d.subject is string && d.subject.size() <= 200
         && d.date is string && d.date.size() <= 100

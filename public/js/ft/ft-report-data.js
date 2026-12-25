@@ -1,14 +1,16 @@
-// 報告書の中身の組み立て(発見報告・処理報告で共通)。仕様は docs/ft-funcspec-found.md。
+// 報告書の中身の組み立て(どの報告の種類でも共通)。仕様は docs/ft-funcspec-found.md。
 // 入力した値と選んだ写真から、様式(山林部会活動報告)の各欄に出す文字と写真の並びを作る。
 // 配置(ft-report-layout.js)とは分けてあり、PDF のほか、後で Excel を出すときにも使い回す。
 // あわせて、地図データ(緊急ポイント・ルート)の読み込みと、最寄りの緊急ポイントの検索を受け持つ。
 import { MAPDATA_CACHE, MAPDATA_API_URL } from '../common/config.js';
 import { pad2, formatLocalDate } from '../common/utils.js';
 
-// 報告の種類。倒木報告・報告の画面のラジオボタンで選ぶ(2026-12-25 利用者の指示)
+// 報告の種類。倒木報告・報告の画面のラジオボタンで選ぶ(2026-12-25 利用者の指示)。
+// 足すときは、サーバーのルール(docs/ft-firestore.rules の reportType)にも足す
 export const REPORT_TYPES = [
   { key: 'found', label: '発見報告' },
-  { key: 'process', label: '処理報告' }
+  { key: 'process', label: '処理報告' },
+  { key: 'incomplete', label: '処理未完了' }
 ];
 
 // 報告の種類の名前(選んでいなければ空)
@@ -107,7 +109,7 @@ export function defaultCaption(photo) {
 // ===== 報告書の中身 =====
 // input: 入力の画面の値(どれも未入力でよい)
 //   title(報告書のタイトル。項目設定の固定値で、1 行目と 2 行目を改行でつないだもの),
-//   reportType(報告の種類。'found' / 'process' / ''), caseId(案件番号), subject(対象案件),
+//   reportType(報告の種類。REPORT_TYPES の key か ''), caseId(案件番号), subject(対象案件),
 //   date, weather, temperature, writer, place, reportTo, reportMeans,
 //   reportDate(type="date" の値 2026-11-10), participants, body,
 //   contactReportTo・contactGov('要' / '不要' / '')、notes、captions(写真の id → 見出し)

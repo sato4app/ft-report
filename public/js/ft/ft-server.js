@@ -1,11 +1,12 @@
 // サーバー(Firebase)とのやり取り。仕様は docs/ft-funcspec-share.md、用意のしかたは docs/ft-firebase-setup.md。
-// - 倒木報告・報告書(報告書作成で保存したもの)・利用者の一覧を Firestore に置き、登録された利用者だけで共有する。
+// - 倒木報告・報告書(報告書作成で保存したもの)・利用者の一覧・設定を Firestore に置き、登録された利用者だけで共有する。
 //   だれが読み書きできるかは、Firestore のルール(docs/ft-firestore.rules)で決める(アプリの側では守れないため)。
 // - 利用者は Firebase Authentication のメールアドレスとパスワードでログインする(確認のメールで本人のものと確かめる)。
 // - Firebase の部品(SDK)は、使うときに初めて読み込む。使わない人の起動は遅くならず、
 //   サーバーにつながらなくても、ほかの機能(地図・報告書作成など)は動く。
 // データの置き場所(項目の詳しい仕様は docs/ft-firebase-dbspec.md):
-//   ftUsers/{メールアドレス(小文字)}  { name, email, admin, updatedAt, updatedBy }
+//   ftUsers/{メールアドレス(小文字)}  { name, affiliation(所属), email, admin, updatedAt, updatedBy }
+//   ftSettings/common                 { affiliations(利用者の所属の候補): [文字], updatedAt, updatedBy }
 //   ftReports/{id}                    { reportType, reporterName, reportDate, place, body, photos: [{ id, name, timeMs, lat, lng }], createdBy, createdAt, updatedAt(直したとき) }
 //   ftActivityReports/{id}            { 報告書作成の項目, treeReportId, photos: [{ id, name, timeMs, lat, lng, caption }], createdBy, createdAt, updatedAt }
 //   (どちらも)/photos/{写真の id}     { image(JPEG), createdBy }
@@ -16,6 +17,7 @@ import { drawToJpeg, errorText } from '../common/utils.js';
 
 const SDK_URL = 'https://www.gstatic.com/firebasejs/13.5.1';
 const USERS = 'ftUsers';
+const SETTINGS = 'ftSettings';                  // 設定。全員で共通の 1 件(common)だけ
 const REPORTS = 'ftReports';                    // 倒木報告
 const ACTIVITY_REPORTS = 'ftActivityReports';   // 報告書(様式の名前「山林部会活動報告」から)
 
@@ -103,7 +105,7 @@ function connect() {
 // 今のログインの状態を調べる。返す値:
 //   { status: 'signedOut' }               … ログインしていない
 //   { status: 'unverified', email }       … 確認のメールのリンクをまだ押していない
-//   { status: 'notMember', email }        … 管理者設定の利用者に登録されていない
+//   { status: 'notMember', email }        … 利用者設定に登録されていない
 //   { status: 'ok', email, name, admin }  … 使える
 export async function getSession() {
   const { A, F, auth, db } = await connect();
@@ -160,31 +162,54 @@ export async function signOutServer() {
   await A.signOut(auth);
 }
 
-// ===== 利用者(管理者設定) =====
+// ===== 利用者(利用者設定) =====
 export function normalizeEmail(email) {
   return String(email ?? '').trim().toLowerCase();
 }
 
-// 利用者の一覧(名前の順): [{ email, name, admin }]
+// 利用者の一覧(名前の順): [{ email, name, affiliation, admin }]
 export async function listUsers() {
   const { F, db } = await connect();
   const snap = await withTimeout(F.getDocs(F.collection(db, USERS)));
   return snap.docs
-    .map((d) => ({ email: d.id, name: String(d.data().name ?? ''), admin: d.data().admin === true }))
+    .map((d) => {
+      const data = d.data();
+      // 所属は後から足した項目(2026-12-25)なので、無い利用者もいる
+      return { email: d.id, name: String(data.name ?? ''), affiliation: String(data.affiliation ?? ''), admin: data.admin === true };
+    })
     .sort((a, b) => a.name.localeCompare(b.name, 'ja') || a.email.localeCompare(b.email));
 }
 
-// 利用者の変更をまとめて保存する(全部できるか、全部できないか)。
-// 変わった人だけを書く(同じときに別の人が直した利用者を、古い値で上書きしないため)。
-// set: 足す・書き換える利用者、remove: 消す利用者のメールアドレス
-export async function saveUsers({ set, remove }, updatedBy) {
+// 利用者を 1 人足す・書き換える。oldEmail は書き換える前のメールアドレス(足すときは空)。
+// メールアドレスが保存先の名前なので、変えるときは前のものを消す(両方できるか、両方できないか)
+export async function saveUser({ email, name, affiliation, admin }, oldEmail, updatedBy) {
   const { F, db } = await connect();
   const batch = F.writeBatch(db);
-  for (const email of remove) batch.delete(F.doc(db, USERS, email));
-  for (const { email, name, admin } of set) {
-    batch.set(F.doc(db, USERS, email), { name, email, admin, updatedAt: F.serverTimestamp(), updatedBy });
-  }
+  if (oldEmail && oldEmail !== email) batch.delete(F.doc(db, USERS, oldEmail));
+  batch.set(F.doc(db, USERS, email), { name, affiliation, email, admin, updatedAt: F.serverTimestamp(), updatedBy });
   await withTimeout(batch.commit());
+}
+
+export async function deleteUser(email) {
+  const { F, db } = await connect();
+  await withTimeout(F.deleteDoc(F.doc(db, USERS, email)));
+}
+
+// ===== 設定(全員で共通のもの。項目設定は端末ごとで、サーバーに置かない) =====
+// 所属の候補の初めの値(2026-12-25 利用者の指示)。「設定」で一度も保存していないときに使う
+const DEFAULT_AFFILIATIONS = ['山パト', 'MVG', '倒木処理班', 'その他'];
+
+// 利用者の所属の候補: ['山パト', …]
+export async function loadAffiliations() {
+  const { F, db } = await connect();
+  const snap = await withTimeout(F.getDoc(F.doc(db, SETTINGS, 'common')));
+  const saved = snap.exists() ? snap.data().affiliations : null;
+  return Array.isArray(saved) ? saved.map(String) : [...DEFAULT_AFFILIATIONS];
+}
+
+export async function saveAffiliations(affiliations, updatedBy) {
+  const { F, db } = await connect();
+  await withTimeout(F.setDoc(F.doc(db, SETTINGS, 'common'), { affiliations, updatedAt: F.serverTimestamp(), updatedBy }));
 }
 
 // ===== 倒木報告・報告書で共通 =====
@@ -279,7 +304,7 @@ async function loadPhotos(collectionName, report, onProgress) {
 
 // ===== 倒木報告 =====
 // 倒木報告を送る・直す。
-// report: { reportType('found' / 'process' / ''), reporterName, reportDate('2026-12-22'), place, body, photos(選んだ順) }
+// report: { reportType(ft-report-data.js の REPORT_TYPES の key か ''), reporterName, reportDate('2026-12-22'), place, body, photos(選んだ順) }
 export function saveReport(id, report, options) {
   const { reportType, reporterName, reportDate, place, body, photos } = report;
   const fields = { reportType, reporterName, reportDate, place, body, photos: photos.map(photoFields) };
