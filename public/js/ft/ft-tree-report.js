@@ -1,16 +1,17 @@
 // 倒木報告の画面(仕様 docs/ft-funcspec-share.md の 2)。起動時画面の「倒木報告」から開く。
 // 報告の種類・報告者・報告日・場所・写真・報告内容を入れて「保存」を押すと、サーバー(ft-server.js)に保存され、
 // 登録された利用者が「報告書作成」(ft-report-start.js)で使える。
-// 自分が保存した倒木報告は、「保存した倒木報告を修正・削除」の一覧から選んで、直す・消すことができる。
+// 自分が保存した倒木報告は、「保存した報告」のタブの一覧から選んで、直す・消すことができる。
 // - 使うにはログインが要る(ft-login.js)。
 // - サーバーの接続先がまだ空の間(ft-firebase-config.js)は、ログインなしで入力の画面だけを開く。
-//   項目を画面で見て決めるためで、保存と、保存した倒木報告の一覧は使えない。
+//   項目を画面で見て決めるためで、保存はできず、タブは出ない。
 // - 入力する項目・初期値・候補は、項目設定(ft-item-settings.js)の「倒木報告」に従う。
 //   報告者には、ログインしている人の名前を入れておく(直せる。2026-12-25 利用者の指示)。
 // - 写真はアプリの中の写真から選ぶ(選んだ順に番号が付く)。端末の写真は変えない・消さない。
 //   直すときは、倒木報告に入っている写真(端末からもう消したものも含む)が先に並ぶ。
 // - 保存できなかったときは、入れた内容を残したまま画面に戻る(もう一度押せる)。閉じると消える。
 // 画面は 1 つのモーダルの中で切り替える(showStep): form(入力) / photos(写真を選ぶ) / list(保存した倒木報告)
+// form と list は、一番上のタブ「新規に報告」「保存した報告」で行き来する(報告書作成の始めの画面と同じ形)。直している間はタブを出さない
 import { getPhotos, getPhoto, getPhotoThumbUrl } from '../photo/photos.js';
 import { blurActiveElement } from '../common/ui.js';
 import { showToast } from '../common/messages.js';
@@ -116,8 +117,8 @@ function setDraft(draft) {
       : 'サーバー（Firebase）の準備がまだできていないため、保存はできません。入力の画面を確かめるためだけに使えます。閉じると、入れた内容は消えます。';
   el.closeBtn.hidden = Boolean(editing);
   el.backBtn.hidden = !editing;
-  el.openSent.hidden = Boolean(editing) || !isServerReady();
-  el.remove.hidden = !editing;
+  el.tabs.hidden = Boolean(editing) || !isServerReady();
+  el.removeBox.hidden = !editing;
   renderChosen();
 }
 
@@ -131,6 +132,15 @@ function draftThumb(id) {
 }
 
 // ===== 画面を作る =====
+// 一番上のタブ。入力の画面と一覧のそれぞれに、同じものを置く(active は選んだ状態にする方)
+function tabsHtml(active) {
+  const tabs = [['form', '新規に報告'], ['list', '保存した報告']].map(([step, label]) => {
+    const on = step === active;
+    return `<button type="button" class="ft-tab${on ? ' is-active' : ''}" role="tab" aria-selected="${on}" data-ft-tab="${step}">${label}</button>`;
+  });
+  return `<div class="ft-tabs" role="tablist" aria-label="倒木報告の画面">${tabs.join('')}</div>`;
+}
+
 function buildDom() {
   const placeOptions = state.settings.place.candidates.map((c) => `<option value="${escapeHtml(c)}"></option>`).join('');
   // 各欄の data-ft-item は項目設定の項目(ft-report-items.js の TREE_ITEMS の key)
@@ -140,6 +150,7 @@ function buildDom() {
     onClose: closeTreeReport,
     bodyHtml: `
       <div class="modal-body" data-step="form">
+        ${tabsHtml('form')}
         <p class="modal-subtitle" data-ft-note></p>
         <div class="ft-form">
           ${reportTypeFieldHtml('ftTreeType')}
@@ -175,8 +186,7 @@ function buildDom() {
           <button type="button" class="btn btn-neutral" data-ft-close data-ft-close-new>閉じる</button>
           <button type="button" class="btn btn-neutral" data-ft-back>戻る</button>
         </div>
-        <div class="button-group ft-items-reset">
-          <button type="button" class="btn btn-secondary" data-ft-open-sent>保存した倒木報告を修正・削除</button>
+        <div class="button-group ft-items-reset" data-ft-remove-box>
           <button type="button" class="btn btn-danger" data-ft-remove>この倒木報告を削除</button>
         </div>
       </div>
@@ -189,17 +199,16 @@ function buildDom() {
         </div>
       </div>
       <div class="modal-body" data-step="list" hidden>
+        ${tabsHtml('list')}
         <p class="modal-subtitle">修正・削除する倒木報告を押してください。自分（${escapeHtml(state.session.email)}）が保存したものだけが出ます。</p>
         <div class="ft-start-list" data-ft-sent></div>
-        <div class="button-group">
-          <button type="button" class="btn btn-neutral" data-ft-list-back>新しい倒木報告に戻る</button>
-        </div>
       </div>`
   });
   const q = (sel) => modal.querySelector(sel);
   state.el = {
     modal,
     heading: q('#ftTreeModalTitle'),
+    tabs: q('[data-step="form"] .ft-tabs'),
     note: q('[data-ft-note]'),
     types: [...modal.querySelectorAll('input[name="ftTreeType"]')],
     reporter: q('#ftTreeReporter'),
@@ -212,8 +221,7 @@ function buildDom() {
     save: q('[data-ft-save]'),
     closeBtn: q('[data-ft-close-new]'),
     backBtn: q('[data-ft-back]'),
-    openSent: q('[data-ft-open-sent]'),
-    remove: q('[data-ft-remove]'),
+    removeBox: q('[data-ft-remove-box]'),
     grid: q('[data-ft-grid]'),
     count: q('[data-ft-count]'),
     sent: q('[data-ft-sent]')
@@ -224,13 +232,14 @@ function buildDom() {
     showStep('form');
   });
   state.el.save.addEventListener('click', save);
-  state.el.openSent.addEventListener('click', openSentList);
   state.el.backBtn.addEventListener('click', openSentList);
-  state.el.remove.addEventListener('click', removeReport);
-  q('[data-ft-list-back]').addEventListener('click', () => {
-    if (state.draft.editing) setDraft(newDraft());   // 直すのをやめたときは、新しいものを書く
-    showStep('form');
-  });
+  q('[data-ft-remove]').addEventListener('click', removeReport);
+  for (const tab of modal.querySelectorAll('[data-ft-tab]')) {
+    tab.addEventListener('click', () => {
+      if (tab.dataset.ftTab === 'list') openSentList();
+      else showStep('form');
+    });
+  }
   state.el.sent.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t) return;
@@ -378,6 +387,7 @@ async function save() {
 // ===== 保存した倒木報告の修正・削除 =====
 async function openSentList() {
   const { el, session } = state;
+  if (state.draft.editing) setDraft(newDraft());   // 直し終えた・やめたときは、「新規に報告」を新しいものに戻す
   showStep('list');
   el.sent.innerHTML = '<p class="ft-start-note">保存した倒木報告を読み込んでいます…</p>';
   try {

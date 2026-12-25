@@ -409,15 +409,17 @@
   padding: 0.3rem 0.4rem;
 }
 
-/* 項目設定で「入力しない」にした欄は隠す(.ft-field などは display を指定しているため、hidden を明示する) */
+/* 項目設定で「入力しない」にした欄や、使わないタブ・ボタンの行は隠す(display を指定しているため、hidden を明示する) */
 .ft-field[hidden],
 .ft-field-row[hidden],
-.ft-choice[hidden] {
+.ft-choice[hidden],
+.ft-tabs[hidden],
+.ft-items-reset[hidden] {
   display: none;
 }
 
 /* ===== 項目設定(ft-item-settings.js。仕様は docs/ft-funcspec-items.md) ===== */
-/* 切り替えのタブ(倒木報告・報告書作成) */
+/* 切り替えのタブ(項目設定・倒木報告・報告書作成の始めの画面で共通) */
 .ft-tabs {
   display: flex;
   gap: 0.4rem;
