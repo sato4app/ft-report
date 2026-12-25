@@ -212,7 +212,7 @@ export async function loadMapFeatures() {
 }
 
 // 2 点の距離(m)
-export function distanceMeters(lat1, lng1, lat2, lng2) {
+function distanceMeters(lat1, lng1, lat2, lng2) {
   const R = 6371000;
   const toRad = Math.PI / 180;
   const dLat = (lat2 - lat1) * toRad;
@@ -223,7 +223,7 @@ export function distanceMeters(lat1, lng1, lat2, lng2) {
 }
 
 // 地点 1 から見た地点 2 の方角(度。北が 0、東が 90)
-export function bearingDegrees(lat1, lng1, lat2, lng2) {
+function bearingDegrees(lat1, lng1, lat2, lng2) {
   const toRad = Math.PI / 180;
   const p1 = lat1 * toRad;
   const p2 = lat2 * toRad;
@@ -235,16 +235,28 @@ export function bearingDegrees(lat1, lng1, lat2, lng2) {
 
 // 方角(度)を 8 方位の名前にする
 const DIRECTIONS_8 = ['北', '北東', '東', '南東', '南', '南西', '西', '北西'];
-export function directionName8(degrees) {
+function directionName8(degrees) {
   return DIRECTIONS_8[Math.round(degrees / 45) % 8];
 }
 
 // 最も近い緊急ポイントと距離(m)。maxMeters より遠いものしか無ければ null
-export function findNearestPoint(points, lat, lng, maxMeters = 1000) {
+function findNearestPoint(points, lat, lng, maxMeters = 1000) {
   let best = null;
   for (const pt of points || []) {
     const m = distanceMeters(lat, lng, pt.lat, pt.lng);
     if (m <= maxMeters && (!best || m < best.meters)) best = { point: pt, meters: m };
   }
   return best;
+}
+
+// 写真に最も近い緊急ポイント(1 km 以内)と、そこから見た撮影地点の方角(8 方位)・距離の文。
+// 例: C-20 しらみ地蔵（北東方向に約 40m）。1 km 以内に無ければ「近くに緊急ポイントなし」
+export function nearestPointText(points, photo) {
+  const near = findNearestPoint(points, photo.lat, photo.lng, 1000);
+  if (!near) return '近くに緊急ポイントなし';
+  const { point } = near;
+  const m = near.meters < 100 ? Math.round(near.meters) : Math.round(near.meters / 10) * 10;
+  // 0m のときは向きが決まらないので、方角を出さない
+  const dir = m > 0 ? `${directionName8(bearingDegrees(point.lat, point.lng, photo.lat, photo.lng))}方向に` : '';
+  return `${point.id} ${point.name}（${dir}約 ${m}m）`;
 }

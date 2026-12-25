@@ -15,7 +15,9 @@ import { getPhotos, getPhoto, getPhotoThumbUrl } from '../photo/photos.js';
 import { blurActiveElement } from '../common/ui.js';
 import { showToast } from '../common/messages.js';
 import { escapeHtml } from '../common/utils.js';
-import { FT_REPORT_MAX_PHOTOS, circledNumber, formatPhotoDateTime, todayInputDate } from './ft-report-data.js';
+import {
+  FT_REPORT_MAX_PHOTOS, circledNumber, formatPhotoDateTime, todayInputDate, loadMapFeatures, nearestPointText
+} from './ft-report-data.js';
 import { createFtModal, openBusy, reportCardsHtml, reportTypeFieldHtml } from './ft-ui.js';
 import { createPhotoPicker } from './ft-photo-picker.js';
 import { requireLogin } from './ft-login.js';
@@ -32,7 +34,10 @@ export async function openTreeReport() {
   // 接続先がまだ空なら、だれでもない人として開く(送信はできない)
   const session = isServerReady() ? await requireLogin() : { email: '', name: '' };
   if (!session || state) return;
-  state = { session, settings: loadItemSettings('tree'), draft: null, sent: [], picker: null, busy: false, el: null };
+  state = {
+    session, settings: loadItemSettings('tree'), draft: null, sent: [], picker: null, busy: false, el: null,
+    featuresPromise: loadMapFeatures()   // 地図データ(緊急ポイント)。写真の一覧に出す
+  };
   buildDom();
   setDraft(newDraft());
   showStep('form');
@@ -292,7 +297,8 @@ function openPhotoStep() {
   });
 }
 
-// 選んだ写真。上に「① 2026/12/25 10:00 倒木」(番号・撮影日時・写真の名前)の一覧、その下に縮小画像と番号を並べる
+// 選んだ写真。上に「① 2026/12/25 10:00 倒木 C-20 しらみ地蔵（北東方向に約 40m）」(番号・撮影日時・写真の名前・
+// 最も近い緊急ポイントからの方角と距離)の一覧、その下に縮小画像と番号を並べる
 function renderChosen() {
   const { el, draft } = state;
   el.chosenList.textContent = '';
@@ -308,6 +314,14 @@ function renderChosen() {
     text.textContent = [formatPhotoDateTime(photo?.timeMs), photo?.name].filter(Boolean).join(' ');
     line.append(no, text);
     el.chosenList.append(line);
+    // 緊急ポイントは、地図データを読めてから足す(地図データをまだ端末に取得していなければ出さない)
+    state.featuresPromise.then((features) => {
+      if (!photo || !features?.points.length) return;
+      const near = document.createElement('span');
+      near.className = 'ft-tree-photo-near';
+      near.textContent = nearestPointText(features.points, photo);
+      text.append(' ', near);
+    });
     const item = document.createElement('span');
     item.className = 'ft-tree-photo';
     const img = document.createElement('img');
