@@ -521,7 +521,44 @@
 }
 
 /* ===== 倒木報告・報告書作成の始め・管理者設定(仕様は docs/ft-funcspec-share.md) ===== */
-/* 倒木報告: 選んだ写真(縮小画像と番号) */
+/* 倒木報告: 横に並べた報告者・報告日の欄の高さをそろえる(日付の欄は、ブラウザによって高さが少し違うため) */
+#ftTreeModal .ft-field-row input {
+  flex: 1 1 auto;
+}
+
+/* 倒木報告: 選んだ写真の一覧(番号・撮影日時・名前を 1 枚 1 行)。長い名前は、番号の右で折り返す */
+.ft-tree-photo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin: 0;
+  padding: 0;
+  font-size: 0.95rem;
+  color: #111;
+  list-style: none;
+}
+
+.ft-tree-photo-list:empty {
+  display: none;
+}
+
+.ft-tree-photo-list li {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.ft-tree-photo-list li > span:last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ft-tree-photo-no {
+  flex: none;
+  font-weight: 700;
+  color: var(--ft-theme-text);
+}
+
+/* 倒木報告: 選んだ写真(縮小画像と番号)。上の一覧の下に並べる */
 .ft-tree-photos {
   display: flex;
   flex-wrap: wrap;

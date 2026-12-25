@@ -79,6 +79,13 @@ export function formatPhotoTime(timeMs) {
   return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${formatHm(d)}`;
 }
 
+// 倒木報告の写真の一覧に出す、撮影日時の書き方(2026/12/25 10:00)。不明なら空
+export function formatPhotoDateTime(timeMs) {
+  if (!Number.isFinite(timeMs)) return '';
+  const d = new Date(timeMs);
+  return `${formatDateSlash(d)} ${formatHm(d)}`;
+}
+
 // 今日の日付(入力欄 type="date" の値の形: 2026-11-26)
 export function todayInputDate() {
   const d = new Date();

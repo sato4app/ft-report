@@ -14,7 +14,7 @@ import { getPhotos, getPhoto, getPhotoThumbUrl } from '../photo/photos.js';
 import { blurActiveElement } from '../common/ui.js';
 import { showToast } from '../common/messages.js';
 import { escapeHtml } from '../common/utils.js';
-import { FT_REPORT_MAX_PHOTOS, circledNumber, todayInputDate } from './ft-report-data.js';
+import { FT_REPORT_MAX_PHOTOS, circledNumber, formatPhotoDateTime, todayInputDate } from './ft-report-data.js';
 import { createFtModal, openBusy, reportCardsHtml, reportTypeFieldHtml } from './ft-ui.js';
 import { createPhotoPicker } from './ft-photo-picker.js';
 import { requireLogin } from './ft-login.js';
@@ -97,6 +97,10 @@ function setDraft(draft) {
     const key = field.dataset.ftItem;
     field.hidden = !isEnabled(key) && !filled[key];
   }
+  // 横に並べた欄(報告者・報告日)が両方とも隠れたら、行ごと隠す
+  for (const row of el.modal.querySelectorAll('.ft-field-row')) {
+    row.hidden = [...row.children].every((field) => field.hidden);
+  }
   el.heading.textContent = editing ? '倒木報告（修正）' : '倒木報告';
   el.note.textContent = editing
     ? '「保存」を押すと、サーバーの倒木報告が書き換わります。'
@@ -133,14 +137,16 @@ function buildDom() {
         <p class="modal-subtitle" data-ft-note></p>
         <div class="ft-form">
           ${reportTypeFieldHtml('ftTreeType')}
-          <div class="ft-field" data-ft-item="reporter">
-            <label for="ftTreeReporter">報告者</label>
-            <input type="text" id="ftTreeReporter" maxlength="100" autocomplete="off" list="ftTreeReporterList" />
-            <datalist id="ftTreeReporterList"></datalist>
-          </div>
-          <div class="ft-field" data-ft-item="date">
-            <label for="ftTreeDate">報告日</label>
-            <input type="date" id="ftTreeDate" />
+          <div class="ft-field-row">
+            <div class="ft-field" data-ft-item="reporter">
+              <label for="ftTreeReporter">報告者</label>
+              <input type="text" id="ftTreeReporter" maxlength="100" autocomplete="off" list="ftTreeReporterList" />
+              <datalist id="ftTreeReporterList"></datalist>
+            </div>
+            <div class="ft-field" data-ft-item="date">
+              <label for="ftTreeDate">報告日</label>
+              <input type="date" id="ftTreeDate" />
+            </div>
           </div>
           <div class="ft-field" data-ft-item="place">
             <label for="ftTreePlace">場所</label>
@@ -149,6 +155,7 @@ function buildDom() {
           </div>
           <div class="ft-field" data-ft-item="photos">
             <span class="ft-field-title">写真</span>
+            <ul class="ft-tree-photo-list" data-ft-chosen-list></ul>
             <div class="ft-tree-photos" data-ft-chosen></div>
             <button type="button" class="btn btn-secondary" data-ft-pick>写真を選ぶ</button>
           </div>
@@ -194,6 +201,7 @@ function buildDom() {
     date: q('#ftTreeDate'),
     place: q('#ftTreePlace'),
     body: q('#ftTreeBody'),
+    chosenList: q('[data-ft-chosen-list]'),
     chosen: q('[data-ft-chosen]'),
     send: q('[data-ft-send]'),
     closeBtn: q('[data-ft-close-new]'),
@@ -282,11 +290,22 @@ function openPhotoStep() {
   });
 }
 
-// 選んだ写真(縮小画像と番号)
+// 選んだ写真。上に「① 2026/12/25 10:00 倒木」(番号・撮影日時・写真の名前)の一覧、その下に縮小画像と番号を並べる
 function renderChosen() {
   const { el, draft } = state;
+  el.chosenList.textContent = '';
   el.chosen.textContent = '';
   draft.selected.forEach((id, i) => {
+    const photo = draftPhoto(id);
+    const line = document.createElement('li');
+    const no = document.createElement('span');
+    no.className = 'ft-tree-photo-no';
+    no.textContent = circledNumber(i + 1);
+    const text = document.createElement('span');
+    // 撮影日時が分からない写真(ほかのアプリの KMZ から読んだものなど)は、番号と名前だけ
+    text.textContent = [formatPhotoDateTime(photo?.timeMs), photo?.name].filter(Boolean).join(' ');
+    line.append(no, text);
+    el.chosenList.append(line);
     const item = document.createElement('span');
     item.className = 'ft-tree-photo';
     const img = document.createElement('img');
