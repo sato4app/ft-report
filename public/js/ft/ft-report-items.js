@@ -10,7 +10,7 @@ import { FT_REPORT_TITLE_LINES, REPORT_TYPES } from './ft-report-data.js';
 
 const SETTINGS_KEY = 'ft-report.itemSettings';
 // 以前の版で発見報告が覚えていた「前回の値」(記入者・通報先・通報手段)。
-// 項目設定がまだ無い端末では、報告書作成の初期値としてこの値を引き継ぐ
+// 項目設定がまだ無い端末では、報告書作成の初期値としてこの値を引き継ぐ(記入者は、初期値をやめたので引き継がない)
 const LEGACY_LAST_INPUTS_KEY = 'ft-report.found.lastInputs';
 
 // 記入項目(項目設定・入力の画面に並べる順)。kind で決められる設定が変わる:
@@ -39,8 +39,9 @@ const CONTACT_OPTIONS = [['', '未選択'], ['要', '要'], ['不要', '不要']
 // 倒木報告の項目(2026-12-24 利用者の決定の 5 つと、報告の種類。画面は ft-tree-report.js)
 const TREE_ITEMS = [
   REPORT_TYPE_ITEM,
-  { key: 'reporter', label: '報告者', kind: 'text', noCandidates: true, maxLength: 100,
-    note: '初期値が空なら、ログインしている人の名前が入ります。候補には、登録された利用者の名前が出ます。' },
+  // 報告者と、報告書作成の記入者には、ログインしている人の名前を入れる。初期値は決めない(2026-12-25 利用者の指示)
+  { key: 'reporter', label: '報告者', kind: 'text', noDefault: true, noCandidates: true, maxLength: 100,
+    note: 'ログインしている人の名前が入ります（入力の画面で直せます）。候補には、登録された利用者の名前が出ます。' },
   { key: 'date', label: '報告日', kind: 'auto', note: '今日の日付が入ります。' },
   { key: 'place', label: '場所', kind: 'text', maxLength: 200 },
   { key: 'photos', label: '写真', kind: 'auto', note: 'アプリの中の写真から選びます。写真と報告内容のどちらかは「入力する」にしてください。' },
@@ -68,7 +69,8 @@ export const REPORT_ITEMS = [
   { key: 'date', label: '日時', kind: 'auto', maxLength: 100, note: '写真の撮影日時から作ります。' },
   { key: 'weather', label: '天気', kind: 'text', maxLength: 50, candidates: ['晴', '曇', '雨', '雪'] },
   { key: 'temperature', label: '気温（℃）', kind: 'number' },
-  { key: 'writer', label: '記入者', kind: 'text', noCandidates: true, maxLength: 100 },   // 候補は決めない(2026-11-29 利用者の指示)
+  { key: 'writer', label: '記入者', kind: 'text', noDefault: true, noCandidates: true, maxLength: 100,   // 候補も決めない(2026-11-29 利用者の指示)
+    note: 'ログインしている人の名前が入ります（入力の画面で直せます）。ログインしていないときは空です。' },
   { key: 'place', label: '場所', kind: 'text', maxLength: 200 },
   { key: 'reportTo', label: '通報先', kind: 'text', maxLength: 200 },
   { key: 'reportMeans', label: '通報手段', kind: 'text', maxLength: 100, candidates: ['メール', '電話', 'LINE'] },
@@ -156,7 +158,7 @@ export function loadItemSettings(group) {
   if (all.found) return normalize(group, all.found);
   // 項目設定を作る前の版で覚えていた前回の値を、初期値として引き継ぐ
   const last = readLocalJSON(LEGACY_LAST_INPUTS_KEY);
-  for (const key of ['writer', 'reportTo', 'reportMeans']) {
+  for (const key of ['reportTo', 'reportMeans']) {
     if (typeof last?.[key] === 'string' && last[key].trim()) settings[key].default = last[key].trim();
   }
   return settings;

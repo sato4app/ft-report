@@ -1,7 +1,7 @@
 // 報告の画面(どの報告の種類でも共通)。仕様は docs/ft-funcspec-found.md(発見報告)と
 // docs/ft-funcspec-process.md(処理報告。発見報告との違いだけを書いている)。
 // 起動時画面の「報告書作成」→ 始めの画面(ft-report-start.js)から、openReportScreen で開く。
-// 倒木報告(docs/ft-funcspec-share.md)から作るときは、その写真・報告の種類・報告者・場所・報告内容が入った状態で始まる。
+// 倒木報告(docs/ft-funcspec-share.md)から作るときは、その写真・報告の種類・場所・報告内容が入った状態で始まる。
 // ① 写真の選択 →「次へ」→ ② 入力 →「PDF出力」→ ③ ファイル名の確認 → 保存(端末に)。
 // ② の「保存」で、入力した内容と写真をサーバーに保存する(2026-12-25 利用者の指示。ログインが要る。データの仕様は docs/ft-firebase-dbspec.md)。
 // 保存した報告書は、始めの画面の「保存した報告書」から ② の画面で開く。作った本人は直す・消すことができ、
@@ -13,6 +13,7 @@
 // - 入力する項目・初期値・候補は、項目設定(ft-item-settings.js。設定の読み書きは ft-report-items.js)に従う。
 //   入力しない項目は入力の画面に出さず、報告書では空欄にする。
 //   タイトル(1 行目・2 行目)は項目設定の固定値で、入力の画面には出さない。
+//   新しく作るときの記入者には、ログインしている人の名前を入れておく(直せる。2026-12-25 利用者の指示)。
 // - 出力したあとも入力の画面は開いたまま(直してもう一度出力できる)。
 // - 写真は変えない・消さない。
 // - 「天気・気温を調べる」で、最初の写真の撮影時刻の箕面大滝付近の天気・気温を Open-Meteo から取って入れる(ft-weather.js)。
@@ -35,7 +36,9 @@ import { reportTypeFieldHtml, openBusy } from './ft-ui.js';
 import { REPORT_ITEMS, hasDefault, hasCandidates, loadItemSettings } from './ft-report-items.js';
 import { fetchMinohWeather, WEATHER_SOURCE } from './ft-weather.js';
 import { requireLogin } from './ft-login.js';
-import { isServerReady, serverErrorText, newReportId, saveActivityReport, deleteActivityReport } from './ft-server.js';
+import {
+  isServerReady, serverErrorText, getSession, newReportId, saveActivityReport, deleteActivityReport
+} from './ft-server.js';
 
 // 写真の見出し 1 つの長さの上限
 const CAPTION_MAX = REPORT_ITEMS.find((item) => item.key === 'captions').maxLength;
@@ -44,12 +47,13 @@ const CAPTION_MAX = REPORT_ITEMS.find((item) => item.key === 'captions').maxLeng
 let state = null;
 
 // ===== 開く・閉じる =====
-// treeReport: もとにする倒木報告({ id, reportType, reporterName, place, body, photos(画像付き) })
+// treeReport: もとにする倒木報告({ id, reportType, place, body, photos(画像付き) })
 // saved:      保存した報告書(ft-server.js の loadActivityReport で読んだもの)
 // me:         ログインしている人のメールアドレス(saved を作った本人かどうかを見る)
+// userName:   ログインしている人の名前(新しく作るときの記入者。分からなければ空で、この画面で調べる)
 // treeReport も saved も無いときは、端末の写真から新しく作る。
 // 開けたら true、開けなかったら(写真が無いなど)false を返す
-export function openReportScreen({ treeReport = null, saved = null, me = '' } = {}) {
+export function openReportScreen({ treeReport = null, saved = null, me = '', userName = '' } = {}) {
   if (state) return false;
   const readOnly = Boolean(saved) && saved.createdBy !== me;
   let source;
@@ -85,6 +89,7 @@ export function openReportScreen({ treeReport = null, saved = null, me = '' } = 
     selected: (saved ?? (source.fromReport ? treeReport : null))?.photos.map((p) => p.id) ?? [],
     picker: null,
     captions: new Map(saved?.photos.map((p) => [p.id, p.caption || ''])),   // 写真の id → 見出し(選び直しても残す)
+    writerTouched: false,  // 記入者の欄に手を付けたか(付けたら、名前を後から入れない)
     dateKey: null,         // 日時の欄を作ったときの写真の組
     features: null,        // 地図データ(緊急ポイント・ルート)
     featuresPromise: null,
@@ -95,6 +100,8 @@ export function openReportScreen({ treeReport = null, saved = null, me = '' } = 
   state.featuresPromise = loadMapFeatures();
   buildDom();
   if (saved) applySaved(saved);
+  else if (userName) fillWriter(userName);
+  else lookupWriter();
   renderDocState();
   renderPhotoGrid();
   if (saved) {
@@ -391,19 +398,42 @@ function buildDom() {
     else if (t.hasAttribute('data-ft-save')) savePdf();
   });
 
+  state.el.writer.addEventListener('input', () => { if (state) state.writerTouched = true; });
+
   applySettings();
   applyTreeReport();
 }
 
-// 倒木報告から作るとき: 報告の種類を報告の種類に、報告者を記入者に、場所を場所に、報告内容を活動内容に入れる(空なら、項目設定の初期値のまま)。
-// 項目設定で「入力する」を外した項目には入れない
+// 新しく作るときの記入者に、ログインしている人の名前を入れる。入れたら true。
+// 入力しない項目にしているとき・もう手を付けているとき・保存した報告書では入れない
+function fillWriter(name) {
+  const { el, doc, writerTouched } = state;
+  if (!name || !isEnabled('writer') || writerTouched || doc.stored || el.writer.value === name) return false;
+  el.writer.value = name;
+  return true;
+}
+
+// ログインしている人の名前を調べて、記入者に入れる。
+// 端末の写真からはログインなしでも作れるので、ログインしていない・つながらないときは、知らせずに空のままにする
+async function lookupWriter() {
+  if (!isServerReady()) return;
+  const { el } = state;
+  try {
+    const session = await getSession();
+    if (session.status === 'ok' && state?.el === el) fillWriter(session.name);
+  } catch (err) {
+    console.warn('[ft] ログインしている人の名前を調べられませんでした:', err);
+  }
+}
+
+// 倒木報告から作るとき: 報告の種類を報告の種類に、場所を場所に、報告内容を活動内容に入れる(空なら、項目設定の初期値のまま)。
+// 項目設定で「入力する」を外した項目には入れない。報告者は引き継がない(記入者は、ログインしている人の名前にするため)
 function applyTreeReport() {
   const { el, treeReport } = state;
   if (!treeReport) return;
   if (isEnabled('reportType') && treeReport.reportType) {
     for (const radio of el.modal.querySelectorAll('input[name="ftfReportType"]')) radio.checked = radio.value === treeReport.reportType;
   }
-  if (isEnabled('writer') && treeReport.reporterName) el.writer.value = treeReport.reporterName;
   if (isEnabled('place') && treeReport.place) el.place.value = treeReport.place;
   if (isEnabled('body') && treeReport.body) el.body.value = treeReport.body;
 }
@@ -708,7 +738,7 @@ async function storeReport() {
     showToast('サーバー（Firebase）の準備がまだできていないため、保存できません', { durationSec: 5 });
     return;
   }
-  const report = contentToStore();
+  let report = contentToStore();
   if (report.photos.length === 0) {
     showToast('写真がありません。「戻る」で写真を選び直してください', { durationSec: 5 });
     return;
@@ -720,6 +750,7 @@ async function storeReport() {
   }
   const session = await requireLogin();
   if (!session || state?.el !== el) return;
+  if (fillWriter(session.name)) report = contentToStore();   // 保存するときに初めてログインした
   doc.id ??= newReportId();
   const ok = await runServer('報告書を保存しています。', '保存できませんでした。入れた内容は残っています', (busy) => (
     saveActivityReport(doc.id, report, {

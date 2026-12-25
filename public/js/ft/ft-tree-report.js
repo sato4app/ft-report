@@ -6,6 +6,7 @@
 // - サーバーの接続先がまだ空の間(ft-firebase-config.js)は、ログインなしで入力の画面だけを開く。
 //   項目を画面で見て決めるためで、送信と、送った倒木報告の一覧は使えない。
 // - 入力する項目・初期値・候補は、項目設定(ft-item-settings.js)の「倒木報告」に従う。
+//   報告者には、ログインしている人の名前を入れておく(直せる。2026-12-25 利用者の指示)。
 // - 写真はアプリの中の写真から選ぶ(選んだ順に番号が付く)。端末の写真は変えない・消さない。
 //   直すときは、倒木報告に入っている写真(端末からもう消したものも含む)が先に並ぶ。
 // - 送れなかったときは、入れた内容を残したまま画面に戻る(もう一度押せる)。閉じると消える。
@@ -84,7 +85,7 @@ function setDraft(draft) {
   const start = (key, value) => (isEnabled(key) ? value : '');
   const type = editing ? editing.reportType : start('reportType', settings.reportType.default);
   for (const radio of el.types) radio.checked = radio.value === type;
-  el.reporter.value = editing ? editing.reporterName : start('reporter', settings.reporter.default || session.name);
+  el.reporter.value = editing ? editing.reporterName : start('reporter', session.name);
   el.date.value = editing ? editing.reportDate : start('date', todayInputDate());
   el.place.value = editing ? editing.place : start('place', settings.place.default);
   el.body.value = editing ? editing.body : start('body', settings.body.default);

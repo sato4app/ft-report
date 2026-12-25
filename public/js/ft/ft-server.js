@@ -197,7 +197,7 @@ export async function deleteUser(email) {
 
 // ===== 設定(全員で共通のもの。項目設定は端末ごとで、サーバーに置かない) =====
 // 所属の候補の初めの値(2026-12-25 利用者の指示)。「設定」で一度も保存していないときに使う
-const DEFAULT_AFFILIATIONS = ['山パト', 'MVG', '倒木処理班', 'その他'];
+const DEFAULT_AFFILIATIONS = ['山パト', 'MVG', '倒木処理班'];
 
 // 利用者の所属の候補: ['山パト', …]
 export async function loadAffiliations() {

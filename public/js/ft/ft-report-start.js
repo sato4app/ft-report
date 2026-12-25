@@ -1,7 +1,7 @@
 // 報告書作成の始めの画面(仕様 docs/ft-funcspec-share.md の 3)。起動時画面の「報告書作成」から開く。
 // もとにするもの(サーバーの倒木報告か、この端末の写真)を選び、報告の画面(ft-report-screen.js)を開く。
 // 報告の種類(発見報告・処理報告・処理未完了)は、報告の画面で選ぶ(2026-12-25 利用者の指示。それまではここで選んでいた)。
-// - 倒木報告を選ぶと、その写真・報告の種類・報告者・場所・報告内容が入った状態から始まる。
+// - 倒木報告を選ぶと、その写真・報告の種類・場所・報告内容が入った状態から始まる。
 // - この端末の写真から作るときは、ログインもサーバーも要らない。
 // 「保存した報告書」のタブには、報告の画面の「保存」でサーバーに保存した報告書が並ぶ(2026-12-25)。
 // 作った本人は直す・消すことができ、ほかの利用者は見る・PDF を出すことができる。
@@ -24,13 +24,14 @@ const LISTS = {
 
 // 開いている間の状態(閉じたら null)
 //   me      … ログインしている人のメールアドレス
+//   userName … ログインしている人の名前(報告書の記入者に入れる。まだ分からなければ空)
 //   reports … 倒木報告の一覧
 //   loaded  … 読み込みを始めた一覧(保存した報告書は、タブを初めて押したときに読む)
 let state = null;
 
 export function openReportStart() {
   if (state) return;
-  state = { me: '', reports: [], loaded: new Set(), el: null };
+  state = { me: '', userName: '', reports: [], loaded: new Set(), el: null };
   buildDom();
   loadList('tree');
 }
@@ -119,6 +120,7 @@ async function loadList(kind) {
       return;
     }
     state.me = session.email;
+    state.userName = session.name;
     const reports = await read();
     if (state?.el !== el) return;
     if (kind === 'tree') state.reports = reports;
@@ -144,15 +146,16 @@ async function login() {
 // ===== 報告の画面を開く =====
 function startFromDevice() {
   // 写真が無くて開けなかったときは、この画面に残る(知らせは報告の画面の側で出す)
-  if (openReportScreen()) closeReportStart();
+  if (openReportScreen({ userName: state.userName })) closeReportStart();
 }
 
 // 倒木報告から新しく作る
 function startFromReport(id) {
   const report = state.reports.find((r) => r.id === id);
   if (!report) return;
+  const { userName } = state;
   readAndOpen('tree', '写真を読み込めませんでした', async (onProgress) => (
-    { treeReport: { ...report, photos: await loadReportPhotos(report, onProgress) } }));
+    { treeReport: { ...report, photos: await loadReportPhotos(report, onProgress) }, userName }));
 }
 
 // 保存した報告書を開く
