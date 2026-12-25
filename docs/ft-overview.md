@@ -50,16 +50,16 @@ minoh-hiking と同じ 2 段階で配信する。
 | `assets/ft-startup-20261126-v3.odg` | 起動時画面の画像の元データ（LibreOffice Draw）。`-v1`・`-v2` は前の版。公開しない（`public/` の外） |
 | `assets/ft-startup-1024x1835.png` | 起動時画面の画像の絵の部分。公開しない |
 | `public/js/ft/ft-main.js` | ft-report だけの処理の入口（`initFt()`）。起動時画面の倒木報告のボタン（倒木報告・報告書作成・項目設定・管理者設定）を作る。 |
-| `public/js/ft/ft-report-screen.js` | 報告の画面（写真の選択・入力・出力）。発見報告・処理報告で共通 |
+| `public/js/ft/ft-report-screen.js` | 報告の画面（写真の選択・入力・出力）。発見報告・処理報告は、入力の画面で選ぶ |
 | `public/js/ft/ft-report-data.js` | 報告書の中身の組み立て（PDF・Excel で共通）と、地図データ（緊急ポイント・ルート）の読み込み |
 | `public/js/ft/ft-report-layout.js` | 報告書の様式の配置と PDF の作成 |
 | `public/js/ft/ft-report-map.js` | 報告書の地図の画像 |
 | `public/js/ft/ft-pdf.js` | PDF の組み立て（ライブラリを使わない） |
-| `public/js/ft/ft-report-items.js` | 報告の記入項目の一覧と、項目設定の読み書き（発見報告・処理報告で共通） |
-| `public/js/ft/ft-item-settings.js` | 項目設定の画面 |
+| `public/js/ft/ft-report-items.js` | 倒木報告・報告書作成の記入項目の一覧と、項目設定の読み書き |
+| `public/js/ft/ft-item-settings.js` | 項目設定の画面（倒木報告用・報告書作成用） |
 | `public/js/ft/ft-weather.js` | 発見報告の「天気・気温を調べる」（箕面大滝付近の天気・気温を Open-Meteo から取る） |
 | `public/js/ft/ft-tree-report.js` | 倒木報告の画面 |
-| `public/js/ft/ft-report-start.js` | 報告書作成の始めの画面（報告の種類と、もとにする倒木報告・写真を選ぶ） |
+| `public/js/ft/ft-report-start.js` | 報告書作成の始めの画面（もとにする倒木報告・写真を選ぶ） |
 | `public/js/ft/ft-admin-settings.js` | 管理者設定の画面（利用者の一覧） |
 | `public/js/ft/ft-login.js` | ログインの画面 |
 | `public/js/ft/ft-server.js`・`ft-firebase-config.js` | サーバー（Firebase）とのやり取りと、接続先 |
@@ -69,7 +69,7 @@ minoh-hiking と同じ 2 段階で配信する。
 | `docs/ft-overview.md` | この文書 |
 | `docs/ft-funcspec-found.md` | 発見報告の機能仕様書（2026-11-26 実装） |
 | `docs/ft-funcspec-items.md` | 項目設定の機能仕様書（2026-11-26 実装） |
-| `docs/ft-funcspec-process.md` | 処理報告の機能仕様書（2026-11-27 実装。発見報告との違いだけ） |
+| `docs/ft-funcspec-process.md` | 処理報告の機能仕様書（2026-11-27 実装。今は報告の種類で「処理報告」を選ぶだけで、ほかは発見報告と同じ） |
 | `docs/ft-funcspec-share.md` | 倒木報告・報告書作成・管理者設定の機能仕様書（2026-12-22 実装） |
 | `docs/ft-firebase-setup.md` | サーバー（Firebase）の用意の手順 |
 | `docs/ft-firestore.rules` | Firestore のルール（だれが読み書きできるか）。コンソールに貼り付けて使う |
@@ -90,8 +90,8 @@ minoh-hiking と同じ 2 段階で配信する。
 
 ## 6. 今後決めること
 
-- 倒木報告に足す項目（2026-12-24 に、報告者・報告日・場所・写真・報告内容の 5 つに決めた。ほかは後から検討する。`docs/ft-funcspec-share.md` の 7）
-- 項目設定の中身（発見報告・処理報告のそれぞれで使う項目、候補、活動内容の定型文。`docs/ft-funcspec-items.md`）。決まるまでは今の初めの状態のまま
+- 倒木報告に足す項目（2026-12-24 に、報告者・報告日・場所・写真・報告内容の 5 つに決め、2026-12-25 に報告の種類を足した。ほかは後から検討する。`docs/ft-funcspec-share.md` の 7）
+- 項目設定の中身（倒木報告・報告書作成のそれぞれで使う項目、候補、報告内容・活動内容の定型文。`docs/ft-funcspec-items.md`）。決まるまでは今の初めの状態のまま
 - 利用者の限定をどこまで行うか（`docs/ft-funcspec-share.md` の 7）
 - ft-report 用の使い方・よくある質問（別に作る）
 - 報告書の Excel の出力（様式の元の Excel に値と写真を入れる形を検討する）

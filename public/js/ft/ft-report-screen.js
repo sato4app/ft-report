@@ -1,10 +1,10 @@
 // 報告の画面(発見報告・処理報告で共通)。仕様は docs/ft-funcspec-found.md(発見報告)と
 // docs/ft-funcspec-process.md(処理報告。発見報告との違いだけを書いている)。
-// 起動時画面の「報告書作成」→ 始めの画面(ft-report-start.js)から、openReportScreen('found' / 'process') で開く。
-// 倒木報告(docs/ft-funcspec-share.md)から作るときは、その写真・報告者・場所・報告内容が入った状態で始まる。
+// 起動時画面の「報告書作成」→ 始めの画面(ft-report-start.js)から、openReportScreen で開く。
+// 倒木報告(docs/ft-funcspec-share.md)から作るときは、その写真・報告の種類・報告者・場所・報告内容が入った状態で始まる。
 // ① 写真の選択 →「次へ」→ ② 入力 →「出力」→ ③ ファイル名の確認 → 共有・保存。
-// 報告の種類で変わるのは、使う項目設定(報告の種類ごと)と、画面の見出し・知らせの文言だけ(REPORT_SCREENS)。
-// 報告書の様式・配置・地図・PDF は同じ。
+// 報告の種類(発見報告・処理報告)は、入力の画面のラジオボタンで選ぶ(2026-12-25 利用者の指示)。
+// 違うのは、報告書の表の「報告の種類」の行に出す名前だけ。
 // - 画面(モーダル)はここで作る(index.html は書き換えない)。開くたびに作り、閉じたら取り除く。
 // - 報告書と入力した内容は保存しない。閉じると消える。
 // - 入力する項目・初期値・候補は、項目設定(ft-item-settings.js。設定の読み書きは ft-report-items.js)に従う。
@@ -28,42 +28,26 @@ import {
 } from './ft-report-data.js';
 import { FT_MAP_WARN_ZOOM } from './ft-report-map.js';
 import { estimateReportMapZoom, buildReportPdf } from './ft-report-layout.js';
+import { reportTypeFieldHtml } from './ft-ui.js';
 import { REPORT_ITEMS, hasDefault, hasCandidates, loadItemSettings } from './ft-report-items.js';
 import { fetchMinohWeather, WEATHER_SOURCE } from './ft-weather.js';
-
-// 報告の種類ごとの違い(key は ft-report-items.js の REPORT_TYPES と同じ)
-const REPORT_SCREENS = {
-  found: {
-    label: '発見報告',
-    noPhotos: '写真がありません。地図画面の「写真を撮影」で倒木の写真を撮ってください。'
-  },
-  process: {
-    label: '処理報告',
-    noPhotos: '写真がありません。地図画面の「写真を撮影」で倒木の処理の写真を撮ってください。'
-  }
-};
 
 // 開いている間の状態(閉じたら null)
 let state = null;
 
 // ===== 開く・閉じる =====
-// type: 'found'(発見報告) / 'process'(処理報告)
-// treeReport: もとにする倒木報告({ reporterName, place, body, photos(画像付き) })。端末の写真から作るときは null
+// treeReport: もとにする倒木報告({ reportType, reporterName, place, body, photos(画像付き) })。端末の写真から作るときは null
 // 開けたら true、開けなかったら(写真が無いなど)false を返す
-export function openReportScreen(type, treeReport = null) {
+export function openReportScreen(treeReport = null) {
   if (state) return false;
-  const screen = REPORT_SCREENS[type];
-  if (!screen) return false;
   const source = treeReport?.photos.length > 0 ? reportPhotoSource(treeReport.photos) : devicePhotoSource();
   if (source.photos.length === 0) {
-    showToast(screen.noPhotos, { durationSec: 5 });
+    showToast('写真がありません。地図画面の「写真を撮影」で倒木の写真を撮ってください。', { durationSec: 5 });
     return false;
   }
   state = {
     el: null,
-    type,
-    label: screen.label,                 // 画面の見出しに使う報告の名前
-    settings: loadItemSettings(type),    // 項目設定(報告の種類ごと。入力する項目・初期値・候補)
+    settings: loadItemSettings('report'), // 項目設定(入力する項目・初期値・候補)
     treeReport,
     source,                // 選べる写真(この端末の写真か、倒木報告の写真)
     // 選んだ写真の id(選んだ順)。倒木報告の写真は、初めから全部を選んでおく
@@ -131,7 +115,7 @@ function buildDom() {
     <div class="modal-backdrop"></div>
     <div class="modal-panel ft-found-panel" role="document">
       <header class="modal-header">
-        <h2 id="ftFoundTitle">${state.label}</h2>
+        <h2 id="ftFoundTitle">報告書作成</h2>
         <button type="button" class="btn-icon" data-ft-close aria-label="閉じる">×</button>
       </header>
 
@@ -150,6 +134,7 @@ function buildDom() {
         <!-- 各欄の data-ft-item は項目設定の項目(ft-report-items.js の REPORT_ITEMS の key)。
              入力しない項目の欄は隠し、初期値と候補は applySettings で入れる -->
         <div class="ft-form">
+          ${reportTypeFieldHtml('ftfReportType')}
           <div class="ft-field" data-ft-item="caseId">
             <label for="ftfCaseId">案件番号</label>
             <input type="text" id="ftfCaseId" autocomplete="off" />
@@ -341,11 +326,14 @@ function buildDom() {
   applyTreeReport();
 }
 
-// 倒木報告から作るとき: 報告者を記入者に、場所を場所に、報告内容を活動内容に入れる(空なら、項目設定の初期値のまま)。
+// 倒木報告から作るとき: 報告の種類を報告の種類に、報告者を記入者に、場所を場所に、報告内容を活動内容に入れる(空なら、項目設定の初期値のまま)。
 // 項目設定で「入力する」を外した項目には入れない
 function applyTreeReport() {
   const { el, treeReport } = state;
   if (!treeReport) return;
+  if (isEnabled('reportType') && treeReport.reportType) {
+    for (const radio of el.modal.querySelectorAll('input[name="ftfReportType"]')) radio.checked = radio.value === treeReport.reportType;
+  }
   if (isEnabled('writer') && treeReport.reporterName) el.writer.value = treeReport.reporterName;
   if (isEnabled('place') && treeReport.place) el.place.value = treeReport.place;
   if (isEnabled('body') && treeReport.body) el.body.value = treeReport.body;
@@ -396,7 +384,7 @@ function showStep(step) {
   const { el } = state;
   el.selectBody.hidden = step !== 'select';
   el.inputBody.hidden = step !== 'input';
-  el.heading.textContent = `${state.label}${step === 'select' ? '（写真の選択）' : '（入力）'}`;
+  el.heading.textContent = `報告書作成${step === 'select' ? '（写真の選択）' : '（入力）'}`;
   (step === 'select' ? el.selectBody : el.inputBody).scrollTop = 0;
 }
 
@@ -542,6 +530,7 @@ function collectInput() {
   const { el } = state;
   const input = {
     title: state.settings.title.default,
+    reportType: checkedValue('ftfReportType'),
     caseId: el.caseId.value,
     subject: el.subject.value,
     date: el.date.value,

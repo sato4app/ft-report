@@ -1,10 +1,11 @@
 // 倒木報告の画面(仕様 docs/ft-funcspec-share.md の 2)。起動時画面の「倒木報告」から開く。
-// 報告者・報告日・場所・写真・報告内容を入れて「送信」すると、サーバー(ft-server.js)に保存され、
+// 報告の種類・報告者・報告日・場所・写真・報告内容を入れて「送信」すると、サーバー(ft-server.js)に保存され、
 // 登録された利用者が「報告書作成」(ft-report-start.js)で使える。
 // 自分が送った倒木報告は、「送った倒木報告を修正・削除」の一覧から選んで、直す・消すことができる。
 // - 使うにはログインが要る(ft-login.js)。
 // - サーバーの接続先がまだ空の間(ft-firebase-config.js)は、ログインなしで入力の画面だけを開く。
 //   項目を画面で見て決めるためで、送信と、送った倒木報告の一覧は使えない。
+// - 入力する項目・初期値・候補は、項目設定(ft-item-settings.js)の「倒木報告」に従う。
 // - 写真はアプリの中の写真から選ぶ(選んだ順に番号が付く)。端末の写真は変えない・消さない。
 //   直すときは、倒木報告に入っている写真(端末からもう消したものも含む)が先に並ぶ。
 // - 送れなかったときは、入れた内容を残したまま画面に戻る(もう一度押せる)。閉じると消える。
@@ -14,9 +15,10 @@ import { blurActiveElement } from '../common/ui.js';
 import { showToast } from '../common/messages.js';
 import { escapeHtml } from '../common/utils.js';
 import { FT_REPORT_MAX_PHOTOS, circledNumber, todayInputDate } from './ft-report-data.js';
-import { createFtModal, openBusy, reportCardsHtml } from './ft-ui.js';
+import { createFtModal, openBusy, reportCardsHtml, reportTypeFieldHtml } from './ft-ui.js';
 import { createPhotoPicker } from './ft-photo-picker.js';
 import { requireLogin } from './ft-login.js';
+import { loadItemSettings } from './ft-report-items.js';
 import {
   isServerReady, newReportId, saveReport, deleteReport, listMyReports, loadReportPhotos, listUsers, serverErrorText
 } from './ft-server.js';
@@ -29,7 +31,7 @@ export async function openTreeReport() {
   // 接続先がまだ空なら、だれでもない人として開く(送信はできない)
   const session = isServerReady() ? await requireLogin() : { email: '', name: '' };
   if (!session || state) return;
-  state = { session, draft: null, sent: [], picker: null, busy: false, el: null };
+  state = { session, settings: loadItemSettings('tree'), draft: null, sent: [], picker: null, busy: false, el: null };
   buildDom();
   setDraft(newDraft());
   showStep('form');
@@ -52,24 +54,49 @@ function closeTreeReport() {
 //   uploaded     … 画像を送り終えた写真の id(→ ft-server.js の saveReport)
 //   serverPhotos … 直している倒木報告の写真(id → 写真)
 //   urls         … そのうち、この端末に無い写真の画像の URL(id → URL)
+//   initial      … 画面に出したときの場所・報告内容(書きかけかどうかを見るため。→ setDraft)
 function newDraft() {
-  return { id: newReportId(), editing: null, selected: [], uploaded: new Set(), serverPhotos: new Map(), urls: new Map() };
+  return { id: newReportId(), editing: null, selected: [], uploaded: new Set(), serverPhotos: new Map(), urls: new Map(), initial: null };
 }
 
 function releaseDraft() {
   for (const url of state.draft?.urls.values() ?? []) URL.revokeObjectURL(url);
 }
 
+// 項目を入力するかどうか(項目設定)
+function isEnabled(key) {
+  return state.settings[key].enabled;
+}
+
+// 選んでいる報告の種類(選んでいなければ空)
+function selectedType() {
+  return state.el.types.find((radio) => radio.checked)?.value ?? '';
+}
+
 // 書く倒木報告を入れ替えて、入力の画面に出す
 function setDraft(draft) {
   releaseDraft();
   state.draft = draft;
-  const { el, session } = state;
+  const { el, session, settings } = state;
   const { editing } = draft;
-  el.reporter.value = editing ? editing.reporterName : session.name;
-  el.date.value = editing ? editing.reportDate : todayInputDate();
-  el.place.value = editing ? editing.place : '';
-  el.body.value = editing ? editing.body : '';
+  // 新しいものには項目設定の初期値を入れる(入力しない項目は空)
+  const start = (key, value) => (isEnabled(key) ? value : '');
+  const type = editing ? editing.reportType : start('reportType', settings.reportType.default);
+  for (const radio of el.types) radio.checked = radio.value === type;
+  el.reporter.value = editing ? editing.reporterName : start('reporter', settings.reporter.default || session.name);
+  el.date.value = editing ? editing.reportDate : start('date', todayInputDate());
+  el.place.value = editing ? editing.place : start('place', settings.place.default);
+  el.body.value = editing ? editing.body : start('body', settings.body.default);
+  draft.initial = { place: el.place.value, body: el.body.value };
+  // 入力しない項目の欄は隠す。ただし、直す倒木報告に中身があれば出す(見えないまま残さないため)
+  const filled = {
+    reportType: selectedType(), reporter: el.reporter.value, date: el.date.value, place: el.place.value,
+    photos: draft.selected.length > 0, body: el.body.value
+  };
+  for (const field of el.modal.querySelectorAll('[data-ft-item]')) {
+    const key = field.dataset.ftItem;
+    field.hidden = !isEnabled(key) && !filled[key];
+  }
   el.heading.textContent = editing ? '倒木報告（修正）' : '倒木報告';
   el.note.textContent = editing
     ? '「保存」を押すと、サーバーの倒木報告が書き換わります。'
@@ -95,6 +122,8 @@ function draftThumb(id) {
 
 // ===== 画面を作る =====
 function buildDom() {
+  const placeOptions = state.settings.place.candidates.map((c) => `<option value="${escapeHtml(c)}"></option>`).join('');
+  // 各欄の data-ft-item は項目設定の項目(ft-report-items.js の TREE_ITEMS の key)
   const modal = createFtModal({
     id: 'ftTreeModal',
     title: '倒木報告',
@@ -103,25 +132,27 @@ function buildDom() {
       <div class="modal-body" data-step="form">
         <p class="modal-subtitle" data-ft-note></p>
         <div class="ft-form">
-          <div class="ft-field">
+          ${reportTypeFieldHtml('ftTreeType')}
+          <div class="ft-field" data-ft-item="reporter">
             <label for="ftTreeReporter">報告者</label>
             <input type="text" id="ftTreeReporter" maxlength="100" autocomplete="off" list="ftTreeReporterList" />
             <datalist id="ftTreeReporterList"></datalist>
           </div>
-          <div class="ft-field">
+          <div class="ft-field" data-ft-item="date">
             <label for="ftTreeDate">報告日</label>
             <input type="date" id="ftTreeDate" />
           </div>
-          <div class="ft-field">
+          <div class="ft-field" data-ft-item="place">
             <label for="ftTreePlace">場所</label>
-            <input type="text" id="ftTreePlace" maxlength="200" autocomplete="off" />
+            <input type="text" id="ftTreePlace" maxlength="200" autocomplete="off" list="ftTreePlaceList" />
+            <datalist id="ftTreePlaceList">${placeOptions}</datalist>
           </div>
-          <div class="ft-field">
+          <div class="ft-field" data-ft-item="photos">
             <span class="ft-field-title">写真</span>
             <div class="ft-tree-photos" data-ft-chosen></div>
             <button type="button" class="btn btn-secondary" data-ft-pick>写真を選ぶ</button>
           </div>
-          <div class="ft-field">
+          <div class="ft-field" data-ft-item="body">
             <label for="ftTreeBody">報告内容</label>
             <textarea id="ftTreeBody" rows="5" maxlength="5000"></textarea>
           </div>
@@ -157,6 +188,7 @@ function buildDom() {
     modal,
     heading: q('#ftTreeModalTitle'),
     note: q('[data-ft-note]'),
+    types: [...modal.querySelectorAll('input[name="ftTreeType"]')],
     reporter: q('#ftTreeReporter'),
     reporterList: q('#ftTreeReporterList'),
     date: q('#ftTreeDate'),
@@ -273,6 +305,7 @@ async function send() {
   if (!state || state.busy) return;
   const { el, session, draft } = state;
   const report = {
+    reportType: selectedType(),
     reporterName: el.reporter.value.trim(),
     reportDate: el.date.value,
     place: el.place.value.trim(),
@@ -280,7 +313,9 @@ async function send() {
     photos: draft.selected.map(draftPhoto).filter(Boolean)
   };
   if (report.photos.length === 0 && !report.body) {
-    showToast('写真か報告内容のどちらかを入れてください');
+    // 入力しない項目(項目設定)は、文に入れない
+    const names = [isEnabled('photos') && '写真', isEnabled('body') && '報告内容'].filter(Boolean);
+    showToast(`${names.join('か')}${names.length > 1 ? 'のどちらか' : ''}を入れてください`);
     return;
   }
   if (!isServerReady()) {
@@ -334,7 +369,7 @@ async function startEdit(id) {
   const report = state.sent.find((r) => r.id === id);
   if (!report) return;
   // 新しい倒木報告を書きかけていたら、消えることを確かめる
-  if (!draft.editing && (draft.selected.length > 0 || el.place.value.trim() || el.body.value.trim())
+  if (!draft.editing && (draft.selected.length > 0 || el.place.value !== draft.initial.place || el.body.value !== draft.initial.body)
     && !window.confirm('書きかけの倒木報告は消えます。\n送った倒木報告を開きますか。')) return;
 
   // この端末に残っている写真は、端末のものを出す。無い写真だけを、サーバーから読む

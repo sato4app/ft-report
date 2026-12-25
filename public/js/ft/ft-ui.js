@@ -2,6 +2,7 @@
 // 倒木報告・報告書作成の始めの画面・管理者設定・ログインで共通に使う。
 // 画面はここで作って body に足す(index.html は書き換えない)。閉じるときに取り除く。
 import { escapeHtml } from '../common/utils.js';
+import { REPORT_TYPES, reportTypeLabel } from './ft-report-data.js';
 
 // モーダルを作る。bodyHtml は見出しの下に置く中身(値を入れるときは、呼ぶ側で escapeHtml を通す)。
 // 「×」と、中身の data-ft-close の付いたボタンで onClose を呼ぶ。
@@ -50,15 +51,25 @@ export function openBusy(text) {
   };
 }
 
-// 倒木報告の一覧の 1 件ずつの枠(報告日・報告者・写真の枚数・場所・報告内容。場所が空なら、その行は出さない)。押せるボタンで、data-ft-report に id が入る
+// 報告の種類(発見報告・処理報告)を選ぶラジオボタン。倒木報告と報告の画面で共通。name はラジオボタンの組の名前
+export function reportTypeFieldHtml(name) {
+  return `<fieldset class="ft-choice" data-ft-item="reportType">
+            <legend>報告の種類</legend>
+            ${REPORT_TYPES.map((t) => `<label><input type="radio" name="${name}" value="${t.key}" />${escapeHtml(t.label)}</label>`).join('')}
+          </fieldset>`;
+}
+
+// 倒木報告の一覧の 1 件ずつの枠(報告日・報告者・写真の枚数、報告の種類・場所、報告内容)。
+// 報告の種類・場所が両方とも空なら、その行は出さない。押せるボタンで、data-ft-report に id が入る
 export function reportCardsHtml(reports) {
+  const typeHtml = (r) => (r.reportType ? `<span class="ft-report-card-type">${escapeHtml(reportTypeLabel(r.reportType))}</span>` : '');
   return reports.map((r) => `
     <button type="button" class="ft-report-card" data-ft-report="${escapeHtml(r.id)}">
       <span class="ft-report-card-head">
-        <span>${escapeHtml(r.reportDate.replaceAll('-', '/'))}　${escapeHtml(r.reporterName || '（報告者なし）')}</span>
+        <span>${escapeHtml(r.reportDate.replaceAll('-', '/') || '（報告日なし）')}　${escapeHtml(r.reporterName || '（報告者なし）')}</span>
         <span>写真 ${r.photos.length} 枚</span>
       </span>
-      ${r.place ? `<span class="ft-report-card-place">${escapeHtml(r.place)}</span>` : ''}
+      ${r.reportType || r.place ? `<span class="ft-report-card-place">${typeHtml(r)}${escapeHtml(r.place)}</span>` : ''}
       <span class="ft-report-card-body">${escapeHtml(r.body || '（報告内容なし）')}</span>
     </button>`).join('');
 }

@@ -43,7 +43,8 @@ service cloud.firestore {
     match /ftReports/{reportId} {
       function validReport() {
         return request.resource.data.keys().hasOnly(
-            ['reporterName', 'reportDate', 'place', 'body', 'photos', 'createdBy', 'createdAt', 'updatedAt'])
+            ['reportType', 'reporterName', 'reportDate', 'place', 'body', 'photos', 'createdBy', 'createdAt', 'updatedAt'])
+        && request.resource.data.reportType in ['found', 'process', '']
         && request.resource.data.reporterName is string
         && request.resource.data.reporterName.size() <= 100
         && request.resource.data.reportDate is string

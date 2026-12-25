@@ -1,12 +1,11 @@
 // 報告書作成の始めの画面(仕様 docs/ft-funcspec-share.md の 3)。起動時画面の「報告書作成」から開く。
-// 報告の種類(発見報告・処理報告)と、もとにするもの(サーバーの倒木報告か、この端末の写真)を選び、
-// 報告の画面(ft-report-screen.js)を開く。
-// - 倒木報告を選ぶと、その写真・報告者・場所・報告内容が入った状態から始まる。
+// もとにするもの(サーバーの倒木報告か、この端末の写真)を選び、報告の画面(ft-report-screen.js)を開く。
+// 報告の種類(発見報告・処理報告)は、報告の画面で選ぶ(2026-12-25 利用者の指示。それまではここで選んでいた)。
+// - 倒木報告を選ぶと、その写真・報告の種類・報告者・場所・報告内容が入った状態から始まる。
 // - この端末の写真から作るときは、ログインもサーバーも要らない。
 import { blurActiveElement } from '../common/ui.js';
 import { showToast } from '../common/messages.js';
 import { escapeHtml } from '../common/utils.js';
-import { REPORT_TYPES } from './ft-report-items.js';
 import { createFtModal, openBusy, reportCardsHtml } from './ft-ui.js';
 import { openReportScreen } from './ft-report-screen.js';
 import { requireLogin } from './ft-login.js';
@@ -19,9 +18,8 @@ let state = null;
 
 export function openReportStart() {
   if (state) return;
-  state = { type: REPORT_TYPES[0].key, reports: [], el: null };
+  state = { reports: [], el: null };
   buildDom();
-  selectType(state.type);
   loadList();
 }
 
@@ -33,16 +31,13 @@ function closeReportStart() {
 }
 
 function buildDom() {
-  const tabs = REPORT_TYPES.map((t) =>
-    `<button type="button" class="ft-tab" role="tab" data-ft-type="${t.key}">${escapeHtml(t.label)}</button>`).join('');
   const modal = createFtModal({
     id: 'ftStartModal',
     title: '報告書作成',
     onClose: closeReportStart,
     bodyHtml: `
       <div class="modal-body">
-        <p class="modal-subtitle">報告の種類を選び、もとにする倒木報告を押してください。</p>
-        <div class="ft-tabs" role="tablist" aria-label="報告の種類">${tabs}</div>
+        <p class="modal-subtitle">もとにする倒木報告を押すか、この端末の写真を選んでください。</p>
         <h3 class="ft-start-heading">倒木報告から作る</h3>
         <div class="ft-start-list" data-ft-list></div>
         <h3 class="ft-start-heading">この端末の写真から作る</h3>
@@ -55,21 +50,11 @@ function buildDom() {
   modal.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t || !state) return;
-    if (t.dataset.ftType) selectType(t.dataset.ftType);
-    else if (t.hasAttribute('data-ft-device')) startFromDevice();
+    if (t.hasAttribute('data-ft-device')) startFromDevice();
     else if (t.hasAttribute('data-ft-login')) login();
     else if (t.hasAttribute('data-ft-reload')) loadList();
     else if (t.dataset.ftReport) startFromReport(t.dataset.ftReport);
   });
-}
-
-function selectType(type) {
-  state.type = type;
-  for (const tab of state.el.modal.querySelectorAll('.ft-tab')) {
-    const on = tab.dataset.ftType === type;
-    tab.classList.toggle('is-active', on);
-    tab.setAttribute('aria-selected', String(on));
-  }
 }
 
 // ===== 倒木報告の一覧 =====
@@ -123,11 +108,11 @@ function renderList() {
 // ===== 報告の画面を開く =====
 function startFromDevice() {
   // 写真が無くて開けなかったときは、この画面に残る(知らせは報告の画面の側で出す)
-  if (openReportScreen(state.type)) closeReportStart();
+  if (openReportScreen()) closeReportStart();
 }
 
 async function startFromReport(id) {
-  const { el, type } = state;
+  const { el } = state;
   const report = state.reports.find((r) => r.id === id);
   if (!report) return;
   const total = report.photos.length;
@@ -144,5 +129,5 @@ async function startFromReport(id) {
     busy.close();
   }
   if (state?.el !== el) return;
-  if (openReportScreen(type, { ...report, photos })) closeReportStart();
+  if (openReportScreen({ ...report, photos })) closeReportStart();
 }

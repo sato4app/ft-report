@@ -343,7 +343,7 @@
   width: auto;
 }
 
-/* 通報先へ連絡・行政への連絡(要・不要・未選択) */
+/* 報告の種類(発見報告・処理報告)、通報先へ連絡・行政への連絡(要・不要・未選択) */
 .ft-choice {
   display: flex;
   flex-wrap: wrap;
@@ -395,7 +395,7 @@
 }
 
 /* ===== 項目設定(ft-item-settings.js。仕様は docs/ft-funcspec-items.md) ===== */
-/* 報告の種類(発見報告・処理報告)の切り替え */
+/* 切り替えのタブ(倒木報告・報告書作成) */
 .ft-tabs {
   display: flex;
   gap: 0.4rem;
@@ -607,6 +607,17 @@
 
 .ft-report-card-place {
   font-size: 0.85rem;
+}
+
+.ft-report-card-type {
+  display: inline-block;
+  margin-right: 0.5rem;
+  padding: 0 0.4rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ft-theme-text);
+  border: 1px solid var(--ft-theme);
+  border-radius: 4px;
 }
 
 /* 報告内容は 2 行まで */

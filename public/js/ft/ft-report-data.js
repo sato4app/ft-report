@@ -5,6 +5,17 @@
 import { MAPDATA_CACHE, MAPDATA_API_URL } from '../common/config.js';
 import { pad2, formatLocalDate } from '../common/utils.js';
 
+// 報告の種類。倒木報告・報告の画面のラジオボタンで選ぶ(2026-12-25 利用者の指示)
+export const REPORT_TYPES = [
+  { key: 'found', label: '発見報告' },
+  { key: 'process', label: '処理報告' }
+];
+
+// 報告の種類の名前(選んでいなければ空)
+export function reportTypeLabel(key) {
+  return REPORT_TYPES.find((t) => t.key === key)?.label ?? '';
+}
+
 // 選べる写真の上限(番号は ①〜⑳)
 export const FT_REPORT_MAX_PHOTOS = 20;
 // 報告書のタイトルの初めの値。1 行目と 2 行目に分けて持つ(2026-11-29 利用者の指示)。
@@ -89,7 +100,7 @@ export function defaultCaption(photo) {
 // ===== 報告書の中身 =====
 // input: 入力の画面の値(どれも未入力でよい)
 //   title(報告書のタイトル。項目設定の固定値で、1 行目と 2 行目を改行でつないだもの),
-//   caseId(案件番号), subject(対象案件),
+//   reportType(報告の種類。'found' / 'process' / ''), caseId(案件番号), subject(対象案件),
 //   date, weather, temperature, writer, place, reportTo, reportMeans,
 //   reportDate(type="date" の値 2026-11-10), participants, body,
 //   contactReportTo・contactGov('要' / '不要' / '')、notes、captions(写真の id → 見出し)
@@ -104,6 +115,7 @@ export function buildReport(input, photos) {
     title: `${title1}${title2}`,  // 見出しに出すタイトル(1 行目と 2 行目を横に並べる)。空なら見出しも空欄
     title1,                       // タイトルの 1 行目(ファイル名に使う)
     caseId: text(input.caseId),   // 見出しの左(以前の版の番号の枠)に出す
+    reportType: reportTypeLabel(input.reportType),
     subject: text(input.subject),
 
     date: text(input.date),
