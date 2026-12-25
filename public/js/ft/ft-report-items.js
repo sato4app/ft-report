@@ -24,7 +24,8 @@ const LEGACY_LAST_INPUTS_KEY = 'ft-report.found.lastInputs';
 // 項目ごとの指定:
 //   noDefault    … 初期値を決めない
 //   noCandidates … 候補を決めない
-//   maxLength    … 初期値の長さの上限(倒木報告。サーバーのルール docs/ft-firestore.rules と同じ)
+//   maxLength    … 長さの上限(初期値と、報告書作成の入力欄。サーバーのルール docs/ft-firestore.rules と同じ。
+//                  タイトルは 1 行ごと、写真の見出しは 1 枚ごと)
 // defaultValue は初めの状態の初期値(固定値では、その値。無ければ空)。
 // 固定値も、設定の default に入れる(タイトルを初期値として決めていた版の設定も読めるように。→ normalize)。
 
@@ -52,7 +53,7 @@ export const REPORT_ITEMS = [
   // 2026-11-27 に初期値・候補を決める項目として足し、2026-11-29 に固定値にして、1 行目と 2 行目に分けた(利用者の指示)。
   // 報告書の見出しには 1 行目と 2 行目を横に並べて出し、ファイル名には 1 行目だけを使う。
   // (同じ日に足したサブタイトルの項目は、2 行目に置き換えてやめた)
-  { key: 'title', label: 'タイトル', kind: 'fixed', lineLabels: ['1 行目', '2 行目'],
+  { key: 'title', label: 'タイトル', kind: 'fixed', lineLabels: ['1 行目', '2 行目'], maxLength: 100,
     defaultValue: FT_REPORT_TITLE_LINES.join('\n'),
     note: '入力の画面には出しません。報告書の見出しには 1 行目と 2 行目を横に並べて出し、ファイル名には 1 行目だけを使います。' },
   REPORT_TYPE_ITEM,
@@ -60,24 +61,24 @@ export const REPORT_ITEMS = [
   // ほかの項目と同じく「入力する・しない」を選べる(どれも 2026-11-29 利用者の指示)。
   // 案件番号は報告書の見出しの左(以前の版の番号の枠)に出し、ファイル名にも使う。
   // 案件番号の key(caseId)は、最初に「案件ID」の名前で足したときのまま
-  { key: 'caseId', label: '案件番号', kind: 'text', noDefault: true, noCandidates: true,
+  { key: 'caseId', label: '案件番号', kind: 'text', noDefault: true, noCandidates: true, maxLength: 100,
     note: '初期値・候補はありません（報告ごとに入力の画面で入力します）。' },
-  { key: 'subject', label: '対象案件', kind: 'text', noDefault: true, noCandidates: true,
+  { key: 'subject', label: '対象案件', kind: 'text', noDefault: true, noCandidates: true, maxLength: 200,
     note: '初期値・候補はありません（報告ごとに入力の画面で入力します）。' },
-  { key: 'date', label: '日時', kind: 'auto', note: '写真の撮影日時から作ります。' },
-  { key: 'weather', label: '天気', kind: 'text', candidates: ['晴', '曇', '雨', '雪'] },
+  { key: 'date', label: '日時', kind: 'auto', maxLength: 100, note: '写真の撮影日時から作ります。' },
+  { key: 'weather', label: '天気', kind: 'text', maxLength: 50, candidates: ['晴', '曇', '雨', '雪'] },
   { key: 'temperature', label: '気温（℃）', kind: 'number' },
-  { key: 'writer', label: '記入者', kind: 'text', noCandidates: true },   // 候補は決めない(2026-11-29 利用者の指示)
-  { key: 'place', label: '場所', kind: 'text' },
-  { key: 'reportTo', label: '通報先', kind: 'text' },
-  { key: 'reportMeans', label: '通報手段', kind: 'text', candidates: ['メール', '電話', 'LINE'] },
+  { key: 'writer', label: '記入者', kind: 'text', noCandidates: true, maxLength: 100 },   // 候補は決めない(2026-11-29 利用者の指示)
+  { key: 'place', label: '場所', kind: 'text', maxLength: 200 },
+  { key: 'reportTo', label: '通報先', kind: 'text', maxLength: 200 },
+  { key: 'reportMeans', label: '通報手段', kind: 'text', maxLength: 100, candidates: ['メール', '電話', 'LINE'] },
   { key: 'reportDate', label: '通報日時', kind: 'auto', note: '今日の日付が入ります。' },
-  { key: 'participants', label: '参加者', kind: 'text' },
-  { key: 'body', label: '活動内容', kind: 'textarea' },
-  { key: 'captions', label: '写真の見出し', kind: 'auto', note: '写真の名前が入ります（「写真3」など最初の名前のままなら空）。' },
+  { key: 'participants', label: '参加者', kind: 'text', maxLength: 500 },
+  { key: 'body', label: '活動内容', kind: 'textarea', maxLength: 5000 },
+  { key: 'captions', label: '写真の見出し', kind: 'auto', maxLength: 200, note: '写真の名前が入ります（「写真3」など最初の名前のままなら空）。' },
   { key: 'contactReportTo', label: '通報先へ連絡', kind: 'choice', options: CONTACT_OPTIONS },
   { key: 'contactGov', label: '行政への連絡', kind: 'choice', options: CONTACT_OPTIONS },
-  { key: 'notes', label: '連絡事項', kind: 'textarea' }
+  { key: 'notes', label: '連絡事項', kind: 'textarea', maxLength: 5000 }
 ];
 
 // 項目設定の組(項目設定の画面のタブ)

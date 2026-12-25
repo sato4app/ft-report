@@ -3,24 +3,36 @@
 // 報告の種類(発見報告・処理報告)は、報告の画面で選ぶ(2026-12-25 利用者の指示。それまではここで選んでいた)。
 // - 倒木報告を選ぶと、その写真・報告の種類・報告者・場所・報告内容が入った状態から始まる。
 // - この端末の写真から作るときは、ログインもサーバーも要らない。
+// 「保存した報告書」のタブには、報告の画面の「保存」でサーバーに保存した報告書が並ぶ(2026-12-25)。
+// 作った本人は直す・消すことができ、ほかの利用者は見る・PDF を出すことができる。
 import { blurActiveElement } from '../common/ui.js';
 import { showToast } from '../common/messages.js';
 import { escapeHtml } from '../common/utils.js';
-import { createFtModal, openBusy, reportCardsHtml } from './ft-ui.js';
+import { createFtModal, openBusy, reportCardsHtml, activityCardsHtml } from './ft-ui.js';
 import { openReportScreen } from './ft-report-screen.js';
 import { requireLogin } from './ft-login.js';
 import {
-  isServerReady, serverErrorText, getSession, listReports, loadReportPhotos, REPORT_LIST_LIMIT
+  isServerReady, serverErrorText, getSession, listReports, loadReportPhotos, REPORT_LIST_LIMIT,
+  listActivityReports, loadActivityReport, ACTIVITY_LIST_LIMIT
 } from './ft-server.js';
 
+// サーバーの一覧。tree は「新しく作る」の倒木報告、saved は「保存した報告書」
+const LISTS = {
+  tree: { name: '倒木報告', read: listReports, limit: REPORT_LIST_LIMIT, cards: reportCardsHtml },
+  saved: { name: '保存した報告書', read: listActivityReports, limit: ACTIVITY_LIST_LIMIT, cards: (reports) => activityCardsHtml(reports, state.me) }
+};
+
 // 開いている間の状態(閉じたら null)
+//   me      … ログインしている人のメールアドレス
+//   reports … 倒木報告の一覧
+//   loaded  … 読み込みを始めた一覧(保存した報告書は、タブを初めて押したときに読む)
 let state = null;
 
 export function openReportStart() {
   if (state) return;
-  state = { reports: [], el: null };
+  state = { me: '', reports: [], loaded: new Set(), el: null };
   buildDom();
-  loadList();
+  loadList('tree');
 }
 
 function closeReportStart() {
@@ -37,72 +49,96 @@ function buildDom() {
     onClose: closeReportStart,
     bodyHtml: `
       <div class="modal-body">
-        <p class="modal-subtitle">もとにする倒木報告を押すか、この端末の写真を選んでください。</p>
-        <h3 class="ft-start-heading">倒木報告から作る</h3>
-        <div class="ft-start-list" data-ft-list></div>
-        <h3 class="ft-start-heading">この端末の写真から作る</h3>
-        <div class="button-group">
-          <button type="button" class="btn btn-secondary" data-ft-device>写真を選ぶ</button>
+        <div class="ft-tabs" role="tablist" aria-label="報告書作成の始め方">
+          <button type="button" class="ft-tab is-active" role="tab" aria-selected="true" data-ft-tab="tree">新しく作る</button>
+          <button type="button" class="ft-tab" role="tab" aria-selected="false" data-ft-tab="saved">保存した報告書</button>
+        </div>
+        <div data-ft-panel="tree">
+          <p class="modal-subtitle">もとにする倒木報告を押すか、この端末の写真を選んでください。</p>
+          <h3 class="ft-start-heading">倒木報告から作る</h3>
+          <div class="ft-start-list" data-ft-list="tree"></div>
+          <h3 class="ft-start-heading">この端末の写真から作る</h3>
+          <div class="button-group">
+            <button type="button" class="btn btn-secondary" data-ft-device>写真を選ぶ</button>
+          </div>
+        </div>
+        <div data-ft-panel="saved" hidden>
+          <p class="modal-subtitle">開く報告書を押してください。「自分」の印の付いたものは、修正・削除できます。ほかの人のものは、見ることと PDF の出力ができます。</p>
+          <div class="ft-start-list" data-ft-list="saved"></div>
         </div>
       </div>`
   });
-  state.el = { modal, list: modal.querySelector('[data-ft-list]') };
+  state.el = {
+    modal,
+    lists: { tree: modal.querySelector('[data-ft-list="tree"]'), saved: modal.querySelector('[data-ft-list="saved"]') }
+  };
   modal.addEventListener('click', (e) => {
     const t = e.target.closest('button');
     if (!t || !state) return;
     if (t.hasAttribute('data-ft-device')) startFromDevice();
+    else if (t.dataset.ftTab) showTab(t.dataset.ftTab);
     else if (t.hasAttribute('data-ft-login')) login();
-    else if (t.hasAttribute('data-ft-reload')) loadList();
+    else if (t.hasAttribute('data-ft-reload')) loadList(t.closest('[data-ft-list]').dataset.ftList);
     else if (t.dataset.ftReport) startFromReport(t.dataset.ftReport);
+    else if (t.dataset.ftActivity) openSaved(t.dataset.ftActivity);
   });
 }
 
-// ===== 倒木報告の一覧 =====
-function showListNote(text, buttonAttr = '', buttonLabel = '') {
-  state.el.list.innerHTML = `<p class="ft-start-note">${escapeHtml(text)}</p>`
+function showTab(kind) {
+  const { modal } = state.el;
+  for (const tab of modal.querySelectorAll('[data-ft-tab]')) {
+    const on = tab.dataset.ftTab === kind;
+    tab.classList.toggle('is-active', on);
+    tab.setAttribute('aria-selected', String(on));
+  }
+  for (const panel of modal.querySelectorAll('[data-ft-panel]')) panel.hidden = panel.dataset.ftPanel !== kind;
+  modal.querySelector('.modal-body').scrollTop = 0;
+  if (!state.loaded.has(kind)) loadList(kind);
+}
+
+// ===== サーバーの一覧(kind: 'tree' / 'saved') =====
+function showListNote(kind, text, buttonAttr = '', buttonLabel = '') {
+  state.el.lists[kind].innerHTML = `<p class="ft-start-note">${escapeHtml(text)}</p>`
     + (buttonAttr ? `<button type="button" class="btn btn-secondary" ${buttonAttr}>${escapeHtml(buttonLabel)}</button>` : '');
 }
 
-async function loadList() {
+async function loadList(kind) {
+  const { name, read, limit, cards } = LISTS[kind];
+  const { el } = state;
+  state.loaded.add(kind);
   if (!isServerReady()) {
-    showListNote('サーバー（Firebase）の準備がまだできていないため、使えません。');
+    showListNote(kind, 'サーバー（Firebase）の準備がまだできていないため、使えません。');
     return;
   }
-  showListNote('倒木報告を読み込んでいます…');
-  const { el } = state;
+  showListNote(kind, `${name}を読み込んでいます…`);
   try {
     const session = await getSession();
     if (state?.el !== el) return;
     if (session.status !== 'ok') {
-      showListNote('倒木報告を使うには、ログインが要ります。', 'data-ft-login', 'ログイン');
+      showListNote(kind, `${name}を使うには、ログインが要ります。`, 'data-ft-login', 'ログイン');
       return;
     }
-    const reports = await listReports();
+    state.me = session.email;
+    const reports = await read();
     if (state?.el !== el) return;
-    state.reports = reports;
-    renderList();
+    if (kind === 'tree') state.reports = reports;
+    if (reports.length === 0) {
+      showListNote(kind, `${name}はまだありません。`);
+      return;
+    }
+    el.lists[kind].innerHTML = cards(reports)
+      + (reports.length >= limit ? `<p class="ft-start-note">新しい ${limit} 件だけを出しています。</p>` : '');
   } catch (err) {
-    console.warn('[ft] 倒木報告を読み込めませんでした:', err);
+    console.warn(`[ft] ${name}を読み込めませんでした:`, err);
     if (state?.el !== el) return;
-    showListNote(`倒木報告を読み込めませんでした（${serverErrorText(err)}）。`, 'data-ft-reload', 'もう一度読み込む');
+    showListNote(kind, `${name}を読み込めませんでした（${serverErrorText(err)}）。`, 'data-ft-reload', 'もう一度読み込む');
   }
 }
 
 async function login() {
   const { el } = state;
   const session = await requireLogin();
-  if (session && state?.el === el) loadList();
-}
-
-function renderList() {
-  const { el, reports } = state;
-  if (reports.length === 0) {
-    showListNote('倒木報告はまだありません。');
-    return;
-  }
-  el.list.innerHTML = reportCardsHtml(reports)
-    + (reports.length >= REPORT_LIST_LIMIT
-      ? `<p class="ft-start-note">新しい ${REPORT_LIST_LIMIT} 件だけを出しています。</p>` : '');
+  if (session && state?.el === el) for (const kind of state.loaded) loadList(kind);
 }
 
 // ===== 報告の画面を開く =====
@@ -111,23 +147,36 @@ function startFromDevice() {
   if (openReportScreen()) closeReportStart();
 }
 
-async function startFromReport(id) {
-  const { el } = state;
+// 倒木報告から新しく作る
+function startFromReport(id) {
   const report = state.reports.find((r) => r.id === id);
   if (!report) return;
-  const total = report.photos.length;
-  const busy = openBusy('倒木報告を読み込んでいます。');
-  let photos;
+  readAndOpen('tree', '写真を読み込めませんでした', async (onProgress) => (
+    { treeReport: { ...report, photos: await loadReportPhotos(report, onProgress) } }));
+}
+
+// 保存した報告書を開く
+function openSaved(id) {
+  const { me } = state;
+  readAndOpen('saved', '報告書を開けませんでした', async (onProgress) => (
+    { saved: await loadActivityReport(id, onProgress), me }));
+}
+
+// サーバーから読んで(read)、報告の画面を開く。読めなければ「what（理由）」と知らせて、この画面に残る
+async function readAndOpen(kind, what, read) {
+  const { el } = state;
+  const busy = openBusy(`${LISTS[kind].name}を読み込んでいます。`);
+  let source;
   try {
-    photos = await loadReportPhotos(report, (n) => busy.setText(`写真を読み込んでいます（${n} / ${total}）。`));
+    source = await read((n, total) => busy.setText(`写真を読み込んでいます（${n} / ${total}）。`));
   } catch (err) {
-    console.warn('[ft] 倒木報告の写真を読み込めませんでした:', err);
-    showToast(`写真を読み込めませんでした（${serverErrorText(err)}）`, { durationSec: 5 });
-    if (err?.code === 'ft/changed' && state?.el === el) loadList();   // 一覧が古いので、読み直す
+    console.warn(`[ft] ${what}:`, err);
+    showToast(`${what}（${serverErrorText(err)}）`, { durationSec: 5 });
+    if (err?.code === 'ft/changed' && state?.el === el) loadList(kind);   // 一覧が古いので、読み直す
     return;
   } finally {
     busy.close();
   }
   if (state?.el !== el) return;
-  if (openReportScreen({ ...report, photos })) closeReportStart();
+  if (openReportScreen(source)) closeReportStart();
 }

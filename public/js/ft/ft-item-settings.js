@@ -106,14 +106,14 @@ function renderItems() {
     if (item.note) {
       body = `<p class="ft-item-note">${escapeHtml(item.note)}</p>`;
     }
+    const max = item.maxLength ? ` maxlength="${item.maxLength}"` : '';
     if (hasDefault(item) && item.lineLabels) {
       // 行に分けて決める固定値(タイトルの 1 行目・2 行目)。値は行を改行でつないで持つ
       const lines = splitTitleLines(s.default);
       body += item.lineLabels.map((label, i) => `<div class="ft-field"><label for="${id}-line${i}">固定値（${label}）</label>`
-        + `<input type="text" id="${id}-line${i}" data-role="default-line" autocomplete="off" value="${escapeHtml(lines[i])}" /></div>`).join('');
+        + `<input type="text" id="${id}-line${i}" data-role="default-line" autocomplete="off"${max} value="${escapeHtml(lines[i])}" /></div>`).join('');
     } else if (hasDefault(item)) {
       let input;
-      const max = item.maxLength ? ` maxlength="${item.maxLength}"` : '';
       if (item.kind === 'choice') {
         const options = item.options.map(([value, label]) =>
           `<option value="${value}"${s.default === value ? ' selected' : ''}>${label}</option>`).join('');

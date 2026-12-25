@@ -1,8 +1,8 @@
-// ft-report の画面部品(モーダルの枠・操作を受け付けない表示・倒木報告の一覧)。
+// ft-report の画面部品(モーダルの枠・操作を受け付けない表示・倒木報告と報告書の一覧)。
 // 倒木報告・報告書作成の始めの画面・管理者設定・ログインで共通に使う。
 // 画面はここで作って body に足す(index.html は書き換えない)。閉じるときに取り除く。
 import { escapeHtml } from '../common/utils.js';
-import { REPORT_TYPES, reportTypeLabel } from './ft-report-data.js';
+import { REPORT_TYPES, reportTypeLabel, formatPhotoDateTime } from './ft-report-data.js';
 
 // モーダルを作る。bodyHtml は見出しの下に置く中身(値を入れるときは、呼ぶ側で escapeHtml を通す)。
 // 「×」と、中身の data-ft-close の付いたボタンで onClose を呼ぶ。
@@ -59,17 +59,35 @@ export function reportTypeFieldHtml(name) {
           </fieldset>`;
 }
 
+// 一覧に出す、報告の種類の印(選んでいなければ出さない)
+function typeBadgeHtml(reportType) {
+  return reportType ? `<span class="ft-report-card-type">${escapeHtml(reportTypeLabel(reportType))}</span>` : '';
+}
+
 // 倒木報告の一覧の 1 件ずつの枠(報告日・報告者・写真の枚数、報告の種類・場所、報告内容)。
 // 報告の種類・場所が両方とも空なら、その行は出さない。押せるボタンで、data-ft-report に id が入る
 export function reportCardsHtml(reports) {
-  const typeHtml = (r) => (r.reportType ? `<span class="ft-report-card-type">${escapeHtml(reportTypeLabel(r.reportType))}</span>` : '');
   return reports.map((r) => `
     <button type="button" class="ft-report-card" data-ft-report="${escapeHtml(r.id)}">
       <span class="ft-report-card-head">
         <span>${escapeHtml(r.reportDate.replaceAll('-', '/') || '（報告日なし）')}　${escapeHtml(r.reporterName || '（報告者なし）')}</span>
         <span>写真 ${r.photos.length} 枚</span>
       </span>
-      ${r.reportType || r.place ? `<span class="ft-report-card-place">${typeHtml(r)}${escapeHtml(r.place)}</span>` : ''}
+      ${r.reportType || r.place ? `<span class="ft-report-card-place">${typeBadgeHtml(r.reportType)}${escapeHtml(r.place)}</span>` : ''}
       <span class="ft-report-card-body">${escapeHtml(r.body || '（報告内容なし）')}</span>
+    </button>`).join('');
+}
+
+// 保存した報告書の一覧の 1 件ずつの枠(案件番号・対象案件・写真の枚数、報告の種類・自分の印・場所、保存した日時・記入者)。
+// me: ログインしている人のメールアドレス(自分が作ったものに「自分」の印を付ける)。data-ft-activity に id が入る
+export function activityCardsHtml(reports, me) {
+  return reports.map((r) => `
+    <button type="button" class="ft-report-card" data-ft-activity="${escapeHtml(r.id)}">
+      <span class="ft-report-card-head">
+        <span>${escapeHtml([r.caseId, r.subject].filter(Boolean).join('　') || '（案件番号・対象案件なし）')}</span>
+        <span>写真 ${r.photos.length} 枚</span>
+      </span>
+      <span class="ft-report-card-place">${typeBadgeHtml(r.reportType)}${r.createdBy === me ? '<span class="ft-report-card-type">自分</span>' : ''}${escapeHtml(r.place)}</span>
+      <span class="ft-report-card-body">${escapeHtml(formatPhotoDateTime(r.updatedMs))} 保存　${escapeHtml(r.writer ? `記入者 ${r.writer}` : '（記入者なし）')}</span>
     </button>`).join('');
 }

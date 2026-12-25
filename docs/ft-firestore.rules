@@ -84,5 +84,62 @@ service cloud.firestore {
           && (resource == null || resource.data.createdBy == myEmail());
       }
     }
+
+    // 報告書(報告書作成で保存したもの)。見るのは利用者の全員、直す・消すことができるのは作った本人だけ
+    // (2026-12-25 利用者の決定)。項目の仕様は docs/ft-firebase-dbspec.md
+    match /ftActivityReports/{reportId} {
+      function validActivityReport() {
+        let d = request.resource.data;
+        return d.keys().hasOnly(
+            ['title', 'reportType', 'caseId', 'subject', 'date', 'weather', 'temperature', 'writer', 'place',
+             'reportTo', 'reportMeans', 'reportDate', 'participants', 'body', 'contactReportTo', 'contactGov', 'notes',
+             'photos', 'treeReportId', 'createdBy', 'createdAt', 'updatedAt'])
+        && d.title is string && d.title.size() <= 201   // 1 行目と 2 行目(100 字ずつ)を改行でつないだもの
+        && d.reportType in ['found', 'process', '']
+        && d.caseId is string && d.caseId.size() <= 100
+        && d.subject is string && d.subject.size() <= 200
+        && d.date is string && d.date.size() <= 100
+        && d.weather is string && d.weather.size() <= 50
+        && (d.temperature == null || d.temperature is number)
+        && d.writer is string && d.writer.size() <= 100
+        && d.place is string && d.place.size() <= 200
+        && d.reportTo is string && d.reportTo.size() <= 200
+        && d.reportMeans is string && d.reportMeans.size() <= 100
+        && d.reportDate is string && d.reportDate.size() <= 10
+        && d.participants is string && d.participants.size() <= 500
+        && d.body is string && d.body.size() <= 5000
+        && d.contactReportTo in ['要', '不要', '']
+        && d.contactGov in ['要', '不要', '']
+        && d.notes is string && d.notes.size() <= 5000
+        && d.photos is list && d.photos.size() <= 20
+        && d.treeReportId is string && d.treeReportId.size() <= 100
+        && d.updatedAt == request.time;
+      }
+      allow read: if isMember();
+      allow create: if isMember()
+        && validActivityReport()
+        && request.resource.data.createdBy == myEmail()
+        && request.resource.data.createdAt == request.time;
+      allow update: if isMember()
+        && resource.data.createdBy == myEmail()
+        && validActivityReport()
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isMember()
+        && (resource == null || resource.data.createdBy == myEmail());
+
+      // 写真の画像。決まりは倒木報告の写真と同じ
+      match /photos/{photoId} {
+        allow read: if isMember();
+        allow create, update: if isMember()
+          && (resource == null || resource.data.createdBy == myEmail())
+          && request.resource.data.keys().hasOnly(['image', 'createdBy'])
+          && request.resource.data.createdBy == myEmail()
+          && request.resource.data.image is bytes
+          && request.resource.data.image.size() <= 1000000;
+        allow delete: if isMember()
+          && (resource == null || resource.data.createdBy == myEmail());
+      }
+    }
   }
 }

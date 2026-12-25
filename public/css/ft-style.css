@@ -244,6 +244,14 @@
   resize: vertical;
 }
 
+/* ほかの人が作った報告書(見るだけ)の、書き換えられない欄 */
+.ft-form input[readonly],
+.ft-form textarea[readonly],
+.ft-form input[type="date"]:disabled {
+  color: #374151;
+  background: #f3f4f6;
+}
+
 /* 場所の参考(写真に近い緊急ポイント) */
 .ft-found-ref {
   margin-top: 0.25rem;

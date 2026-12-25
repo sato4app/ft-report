@@ -2,11 +2,14 @@
 // docs/ft-funcspec-process.md(処理報告。発見報告との違いだけを書いている)。
 // 起動時画面の「報告書作成」→ 始めの画面(ft-report-start.js)から、openReportScreen で開く。
 // 倒木報告(docs/ft-funcspec-share.md)から作るときは、その写真・報告の種類・報告者・場所・報告内容が入った状態で始まる。
-// ① 写真の選択 →「次へ」→ ② 入力 →「出力」→ ③ ファイル名の確認 → 共有・保存。
+// ① 写真の選択 →「次へ」→ ② 入力 →「PDF出力」→ ③ ファイル名の確認 → 共有・保存。
+// ② の「保存」で、入力した内容と写真をサーバーに保存する(2026-12-25 利用者の指示。ログインが要る。データの仕様は docs/ft-firebase-dbspec.md)。
+// 保存した報告書は、始めの画面の「保存した報告書」から ② の画面で開く。作った本人は直す・消すことができ、
+// ほかの利用者は見る・PDF を出すことだけができる(欄は書き換えられない)。
 // 報告の種類(発見報告・処理報告)は、入力の画面のラジオボタンで選ぶ(2026-12-25 利用者の指示)。
 // 違うのは、報告書の表の「報告の種類」の行に出す名前だけ。
 // - 画面(モーダル)はここで作る(index.html は書き換えない)。開くたびに作り、閉じたら取り除く。
-// - 報告書と入力した内容は保存しない。閉じると消える。
+// - 「保存」を押さずに閉じると、入力した内容は消える(保存した報告書を直しかけているときは、閉じる前に確かめる)。
 // - 入力する項目・初期値・候補は、項目設定(ft-item-settings.js。設定の読み書きは ft-report-items.js)に従う。
 //   入力しない項目は入力の画面に出さず、報告書では空欄にする。
 //   タイトル(1 行目・2 行目)は項目設定の固定値で、入力の画面には出さない。
@@ -28,32 +31,59 @@ import {
 } from './ft-report-data.js';
 import { FT_MAP_WARN_ZOOM } from './ft-report-map.js';
 import { estimateReportMapZoom, buildReportPdf } from './ft-report-layout.js';
-import { reportTypeFieldHtml } from './ft-ui.js';
+import { reportTypeFieldHtml, openBusy } from './ft-ui.js';
 import { REPORT_ITEMS, hasDefault, hasCandidates, loadItemSettings } from './ft-report-items.js';
 import { fetchMinohWeather, WEATHER_SOURCE } from './ft-weather.js';
+import { requireLogin } from './ft-login.js';
+import { isServerReady, serverErrorText, newReportId, saveActivityReport, deleteActivityReport } from './ft-server.js';
+
+// 写真の見出し 1 つの長さの上限
+const CAPTION_MAX = REPORT_ITEMS.find((item) => item.key === 'captions').maxLength;
 
 // 開いている間の状態(閉じたら null)
 let state = null;
 
 // ===== 開く・閉じる =====
-// treeReport: もとにする倒木報告({ reportType, reporterName, place, body, photos(画像付き) })。端末の写真から作るときは null
+// treeReport: もとにする倒木報告({ id, reportType, reporterName, place, body, photos(画像付き) })
+// saved:      保存した報告書(ft-server.js の loadActivityReport で読んだもの)
+// me:         ログインしている人のメールアドレス(saved を作った本人かどうかを見る)
+// treeReport も saved も無いときは、端末の写真から新しく作る。
 // 開けたら true、開けなかったら(写真が無いなど)false を返す
-export function openReportScreen(treeReport = null) {
+export function openReportScreen({ treeReport = null, saved = null, me = '' } = {}) {
   if (state) return false;
-  const source = treeReport?.photos.length > 0 ? reportPhotoSource(treeReport.photos) : devicePhotoSource();
+  const readOnly = Boolean(saved) && saved.createdBy !== me;
+  let source;
+  // 保存した報告書を直すときは、この端末の写真も足せる
+  if (saved) source = reportPhotoSource(saved.photos, !readOnly);
+  else source = treeReport?.photos.length > 0 ? reportPhotoSource(treeReport.photos) : devicePhotoSource();
   if (source.photos.length === 0) {
     showToast('写真がありません。地図画面の「写真を撮影」で倒木の写真を撮ってください。', { durationSec: 5 });
     return false;
   }
   state = {
     el: null,
-    settings: loadItemSettings('report'), // 項目設定(入力する項目・初期値・候補)
+    settings: saved ? savedSettings(saved) : loadItemSettings('report'), // 項目設定(入力する項目・初期値・候補)
     treeReport,
+    // サーバーに保存する報告書
+    //   id           … 保存に失敗してやり直しても同じものを使う(二重に保存しないため)
+    //   stored       … もうサーバーにあるか(保存したか、保存したものを開いた)
+    //   readOnly     … ほかの人が作ったもの(見る・PDF を出すだけ)
+    //   uploaded     … 画像を送り終えた写真の id(→ ft-server.js の saveWithPhotos)
+    //   savedKey     … 最後に保存した中身(→ contentKey。閉じるときに、直しかけかどうかを見る)
+    doc: {
+      id: saved?.id ?? newReportId(),
+      stored: Boolean(saved),
+      readOnly,
+      createdBy: saved?.createdBy ?? '',
+      treeReportId: saved?.treeReportId ?? treeReport?.id ?? '',
+      uploaded: new Set(),
+      savedKey: ''
+    },
     source,                // 選べる写真(この端末の写真か、倒木報告の写真)
-    // 選んだ写真の id(選んだ順)。倒木報告の写真は、初めから全部を選んでおく
-    selected: source.fromReport ? source.photos.map((p) => p.id) : [],
+    // 選んだ写真の id(選んだ順)。倒木報告・保存した報告書の写真は、初めから全部を選んでおく
+    selected: (saved ?? (source.fromReport ? treeReport : null))?.photos.map((p) => p.id) ?? [],
     picker: null,
-    captions: new Map(),   // 写真の id → 見出し(選び直しても残す)
+    captions: new Map(saved?.photos.map((p) => [p.id, p.caption || ''])),   // 写真の id → 見出し(選び直しても残す)
     dateKey: null,         // 日時の欄を作ったときの写真の組
     features: null,        // 地図データ(緊急ポイント・ルート)
     featuresPromise: null,
@@ -63,9 +93,30 @@ export function openReportScreen(treeReport = null) {
   };
   state.featuresPromise = loadMapFeatures();
   buildDom();
+  if (saved) applySaved(saved);
+  renderDocState();
   renderPhotoGrid();
-  showStep('select');
+  if (saved) {
+    showInputStep();
+    state.doc.savedKey = contentKey();
+  } else {
+    showStep('select');
+  }
   return true;
+}
+
+// 保存した報告書を開くときの項目設定。
+// タイトルは保存したものを使い、入力しない項目でも、中身があれば出す(見えないまま残さないため)
+function savedSettings(saved) {
+  const settings = loadItemSettings('report');
+  settings.title.default = saved.title;
+  const filled = (key) => {
+    if (key === 'captions') return saved.photos.some((p) => p.caption);
+    if (key === 'temperature') return saved.temperature !== null;
+    return Boolean(saved[key]);
+  };
+  for (const item of REPORT_ITEMS) if (filled(item.key)) settings[item.key].enabled = true;
+  return settings;
 }
 
 // ===== 選べる写真 =====
@@ -75,20 +126,22 @@ function devicePhotoSource() {
   return { fromReport: false, photos: getPhotos(), get: getPhoto, thumb: getPhotoThumbUrl, close() {} };
 }
 
-// 倒木報告の写真(サーバーから読んだもの。最大 20 枚なので、縮小せずそのまま出す)
-function reportPhotoSource(photos) {
+// 倒木報告・保存した報告書の写真(サーバーから読んだもの。最大 20 枚なので、縮小せずそのまま出す)。
+// withDevice が true なら、その後にこの端末の写真も並べる(同じ写真は 1 回だけ)
+function reportPhotoSource(photos, withDevice = false) {
   const urls = new Map(photos.map((p) => [p.id, URL.createObjectURL(p.blob)]));
   return {
     fromReport: true,
-    photos,
-    get: (id) => photos.find((p) => p.id === id) || null,
-    thumb: (id) => Promise.resolve(urls.get(id) ?? null),
+    photos: withDevice ? [...photos, ...getPhotos().filter((p) => !urls.has(p.id))] : photos,
+    get: (id) => photos.find((p) => p.id === id) || (withDevice ? getPhoto(id) : null),
+    thumb: (id) => (urls.has(id) || !withDevice ? Promise.resolve(urls.get(id) ?? null) : getPhotoThumbUrl(id)),
     close() { for (const url of urls.values()) URL.revokeObjectURL(url); }
   };
 }
 
 // 写真の選択の画面の説明
 function selectNote() {
+  if (state.doc.stored) return `報告書に入れる写真を、番号を付けたい順に押してください（${FT_REPORT_MAX_PHOTOS} 枚まで）。もう一度押すと外れます。報告書に入っている写真が先に、その後にこの端末の写真が並びます。`;
   if (state.source.fromReport) return '倒木報告の写真です。報告書に入れない写真は、押して外してください。外してからもう一度押すと、番号が最後になります。';
   const note = `報告に入れる写真を、番号を付けたい順に押してください（${FT_REPORT_MAX_PHOTOS} 枚まで）。もう一度押すと外れます。`;
   return state.treeReport ? `この倒木報告には写真がありません。この端末の写真から選んでください。${note}` : note;
@@ -96,6 +149,13 @@ function selectNote() {
 
 function closeReportScreen() {
   if (!state || state.busy) return;
+  const { doc } = state;
+  if (doc.stored && !doc.readOnly && contentKey() !== doc.savedKey
+    && !window.confirm('保存していない変更は消えます。\n報告書を閉じますか。')) return;
+  removeReportScreen();
+}
+
+function removeReportScreen() {
   blurActiveElement();
   state.picker?.close();
   state.source.close();
@@ -130,6 +190,7 @@ function buildDom() {
       </div>
 
       <div class="modal-body" data-step="input" hidden>
+        <p class="modal-subtitle" data-ft-doc-note></p>
         <p class="ft-found-warn" data-ft-warn hidden>写真の範囲が広いため、地図の縮尺が小さくなります。地図は 1 枚なので、必要なら報告を分けてください。</p>
         <!-- 各欄の data-ft-item は項目設定の項目(ft-report-items.js の REPORT_ITEMS の key)。
              入力しない項目の欄は隠し、初期値と候補は applySettings で入れる -->
@@ -218,8 +279,13 @@ function buildDom() {
             <textarea id="ftfNotes" rows="3"></textarea>
           </div>        </div>
         <div class="button-group button-group-row">
-          <button type="button" class="btn btn-primary" data-ft-output>出力</button>
+          <button type="button" class="btn btn-primary" data-ft-store>保存</button>
+          <button type="button" class="btn btn-primary" data-ft-output>PDF出力</button>
+        </div>
+        <div class="button-group ft-items-reset">
           <button type="button" class="btn btn-neutral" data-ft-back>戻る</button>
+          <button type="button" class="btn btn-neutral" data-ft-close data-ft-close-view>閉じる</button>
+          <button type="button" class="btn btn-danger" data-ft-delete>この報告書を削除</button>
         </div>
       </div>
     </div>`;
@@ -296,6 +362,11 @@ function buildDom() {
     participants: q('#ftfParticipants'),
     body: q('#ftfBody'),
     notes: q('#ftfNotes'),
+    docNote: q('[data-ft-doc-note]'),
+    store: q('[data-ft-store]'),
+    back: q('[data-ft-back]'),
+    closeView: q('[data-ft-close-view]'),
+    remove: q('[data-ft-delete]'),
     weatherTool: q('[data-ft-weather-tool]'),
     weatherBtn: q('[data-ft-weather]'),
     weatherNote: q('[data-ft-weather-note]'),
@@ -312,6 +383,8 @@ function buildDom() {
     else if (t.hasAttribute('data-ft-next')) showInputStep();
     else if (t.hasAttribute('data-ft-back')) showStep('select');
     else if (t.hasAttribute('data-ft-output')) startOutput();
+    else if (t.hasAttribute('data-ft-store')) storeReport();
+    else if (t.hasAttribute('data-ft-delete')) removeStored();
     else if (t.hasAttribute('data-ft-weather')) lookupWeather();
   });
   exportModal.addEventListener('click', (e) => {
@@ -339,6 +412,46 @@ function applyTreeReport() {
   if (isEnabled('body') && treeReport.body) el.body.value = treeReport.body;
 }
 
+// 保存した報告書の中身を、入力の画面に入れる(項目設定の初期値は使わない)
+function applySaved(saved) {
+  const { el } = state;
+  for (const { key, kind } of REPORT_ITEMS) {
+    if (key === 'title' || key === 'captions') continue;   // タイトルは savedSettings、見出しは captions で入れてある
+    if (kind === 'choice') {
+      for (const radio of el.modal.querySelectorAll(`[data-ft-item="${key}"] input`)) radio.checked = radio.value === saved[key];
+    } else {
+      el[key].value = saved[key] ?? '';
+    }
+  }
+}
+
+// 保存したかどうか・作った本人かどうかに合わせて、説明とボタンを出し分ける
+function renderDocState() {
+  const { el, doc } = state;
+  if (doc.readOnly) {
+    el.docNote.textContent = `${doc.createdBy} が作った報告書です。見ることと、PDF の出力ができます。`;
+    for (const input of el.modal.querySelectorAll('.ft-form input, .ft-form textarea')) lockInput(input);
+    el.weatherTool.hidden = true;
+    el.weatherNote.hidden = true;
+  } else if (doc.stored) {
+    el.docNote.textContent = '保存した報告書です。直した後に「保存」を押すと、サーバーの報告書が書き換わります。';
+  } else {
+    el.docNote.textContent = isServerReady()
+      ? '「保存」を押すと、写真と撮影地点を含めてサーバーに保存され、登録された利用者が見られるようになります。保存しなくても、PDF を出力できます。'
+      : 'サーバー（Firebase）の準備がまだできていないため、保存はできません。PDF は出力できます。';
+  }
+  el.store.hidden = doc.readOnly;
+  el.back.hidden = doc.readOnly;
+  el.closeView.hidden = !doc.readOnly;
+  el.remove.hidden = !doc.stored || doc.readOnly;
+}
+
+// 書き換えられない欄にする(文字の欄は、長い文を動かして読めるように readOnly にする)
+function lockInput(input) {
+  if (input.type === 'radio' || input.type === 'date') input.disabled = true;
+  else input.readOnly = true;
+}
+
 // 項目設定を入力の画面に当てはめる: 入力しない項目の欄を隠し、初期値と候補を入れる
 function applySettings() {
   const { el, settings } = state;
@@ -346,6 +459,7 @@ function applySettings() {
     const s = settings[item.key];
     const field = el.modal.querySelector(`[data-ft-item="${item.key}"]`);
     if (field) field.hidden = !s.enabled;
+    if (item.maxLength && el[item.key]) el[item.key].maxLength = item.maxLength;
     if (!s.enabled) continue;
     if (item.kind === 'choice') {
       const radio = el.modal.querySelector(`[data-ft-item="${item.key}"] input[value="${s.default}"]`);
@@ -411,7 +525,9 @@ function showInputStep() {
   // 写真を選び直したら、日時の欄を作り直す(手で書き換えていても入れ直す。仕様 4.3)
   const key = photos.map((p) => p.id).sort().join(',');
   if (key !== state.dateKey) {
-    if (isEnabled('date')) el.date.value = buildDateRange(photos);
+    // 保存した報告書を開いたときは、保存した日時のまま(写真を選び直したら作り直す)
+    const keepDate = state.dateKey === null && state.doc.stored;
+    if (isEnabled('date') && !keepDate) el.date.value = buildDateRange(photos);
     state.dateKey = key;
     resetWeatherTool(photos);
   }
@@ -440,6 +556,8 @@ function renderCaptions(photos) {
     input.type = 'text';
     input.autocomplete = 'off';
     input.value = state.captions.get(photo.id) ?? '';
+    input.maxLength = CAPTION_MAX;
+    if (state.doc.readOnly) lockInput(input);
     input.setAttribute('aria-label', `写真${circledNumber(i + 1)}の見出し`);
     input.addEventListener('input', () => state?.captions.set(photo.id, input.value));
     row.append(img, no, input);
@@ -553,6 +671,99 @@ function collectInput() {
     input[item.key] = item.key === 'captions' ? new Map() : '';
   }
   return input;
+}
+
+// ===== 保存(サーバー) =====
+// サーバーに保存する中身(ft-server.js の saveActivityReport に渡す形)
+function contentToStore() {
+  const { captions, temperature, ...texts } = collectInput();
+  for (const key of Object.keys(texts)) if (key !== 'title') texts[key] = texts[key].trim();
+  return {
+    ...texts,
+    temperature: temperature === '' ? null : Number(temperature),
+    treeReportId: state.doc.treeReportId,
+    photos: selectedPhotos().map(({ id, name, timeMs, lat, lng, blob }) => (
+      { id, name, timeMs, lat, lng, blob, caption: (captions.get(id) ?? '').trim() }))
+  };
+}
+
+// 保存する中身を比べるための文字(写真の画像は含まない)
+function contentKey() {
+  return JSON.stringify(contentToStore(), (key, value) => (key === 'blob' ? undefined : value));
+}
+
+// 長すぎる項目の知らせ(無ければ空)。入力欄にも上限があるが、項目設定の初期値や倒木報告から入れた値は、上限を超えることがある
+function tooLongText(report) {
+  for (const { key, label, maxLength } of REPORT_ITEMS) {
+    if (!maxLength) continue;
+    let values = [report[key]];
+    if (key === 'title') values = report.title.split('\n');
+    else if (key === 'captions') values = report.photos.map((p) => p.caption);
+    if (values.some((v) => v.length > maxLength)) return `${label}は ${maxLength} 字までにしてください`;
+  }
+  return '';
+}
+
+async function storeReport() {
+  if (!state || state.busy) return;
+  blurActiveElement();
+  const { el, doc } = state;
+  if (!isServerReady()) {
+    showToast('サーバー（Firebase）の準備がまだできていないため、保存できません', { durationSec: 5 });
+    return;
+  }
+  const report = contentToStore();
+  if (report.photos.length === 0) {
+    showToast('写真がありません。「戻る」で写真を選び直してください', { durationSec: 5 });
+    return;
+  }
+  const tooLong = tooLongText(report);
+  if (tooLong) {
+    showToast(tooLong, { durationSec: 5 });
+    return;
+  }
+  const session = await requireLogin();
+  if (!session || state?.el !== el) return;
+  const ok = await runServer('報告書を保存しています。', '保存できませんでした。入れた内容は残っています', (busy) => (
+    saveActivityReport(doc.id, report, {
+      me: session.email,
+      isEdit: doc.stored,
+      uploaded: doc.uploaded,
+      onProgress: (n, total) => busy.setText(`写真を送っています（${n} / ${total}）。`)
+    })));
+  if (!ok) return;
+  doc.stored = true;
+  doc.uploaded.clear();   // この後に外した写真を、もう一度足したときに、画像を送り直すため
+  doc.savedKey = contentKey();
+  renderDocState();
+  showToast('報告書を保存しました');
+}
+
+async function removeStored() {
+  if (!state || state.busy) return;
+  if (!window.confirm('この報告書を、写真も含めてサーバーから削除しますか。\n元に戻せません。もとの倒木報告と、この端末の写真は消えません。')) return;
+  const { doc } = state;
+  if (!await runServer('報告書を削除しています。', '削除できませんでした', () => deleteActivityReport(doc.id))) return;
+  removeReportScreen();
+  showToast('報告書を削除しました');
+}
+
+// サーバーとやり取りする間、操作を受け付けない表示を出す。失敗したら「what（理由）」と知らせて false を返す
+async function runServer(text, what, task) {
+  blurActiveElement();
+  state.busy = true;
+  const busy = openBusy(text);
+  try {
+    await task(busy);
+    return true;
+  } catch (err) {
+    console.error(`[ft] ${what}:`, err);
+    showToast(`${what}（${serverErrorText(err)}）`, { durationSec: 6 });
+    return false;
+  } finally {
+    busy.close();
+    state.busy = false;
+  }
 }
 
 // ===== ③ 出力 =====

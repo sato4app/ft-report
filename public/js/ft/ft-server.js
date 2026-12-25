@@ -1,13 +1,14 @@
 // サーバー(Firebase)とのやり取り。仕様は docs/ft-funcspec-share.md、用意のしかたは docs/ft-firebase-setup.md。
-// - 倒木報告と利用者の一覧を Firestore に置き、登録された利用者だけで共有する。
+// - 倒木報告・報告書(報告書作成で保存したもの)・利用者の一覧を Firestore に置き、登録された利用者だけで共有する。
 //   だれが読み書きできるかは、Firestore のルール(docs/ft-firestore.rules)で決める(アプリの側では守れないため)。
 // - 利用者は Firebase Authentication のメールアドレスとパスワードでログインする(確認のメールで本人のものと確かめる)。
 // - Firebase の部品(SDK)は、使うときに初めて読み込む。使わない人の起動は遅くならず、
 //   サーバーにつながらなくても、ほかの機能(地図・報告書作成など)は動く。
-// データの置き場所:
+// データの置き場所(項目の詳しい仕様は docs/ft-firebase-dbspec.md):
 //   ftUsers/{メールアドレス(小文字)}  { name, email, admin, updatedAt, updatedBy }
 //   ftReports/{id}                    { reportType, reporterName, reportDate, place, body, photos: [{ id, name, timeMs, lat, lng }], createdBy, createdAt, updatedAt(直したとき) }
-//   ftReports/{id}/photos/{写真の id} { image(JPEG), createdBy }
+//   ftActivityReports/{id}            { 報告書作成の項目, treeReportId, photos: [{ id, name, timeMs, lat, lng, caption }], createdBy, createdAt, updatedAt }
+//   (どちらも)/photos/{写真の id}     { image(JPEG), createdBy }
 // 写真を Cloud Storage でなく Firestore に置くのは、Cloud Storage が有料のプランでしか使えないため。
 // Firestore の 1 件の上限(1 MiB)に収まるよう、大きい写真は縮めてから送る。
 import { FIREBASE_CONFIG } from './ft-firebase-config.js';
@@ -15,7 +16,8 @@ import { drawToJpeg, errorText } from '../common/utils.js';
 
 const SDK_URL = 'https://www.gstatic.com/firebasejs/13.5.1';
 const USERS = 'ftUsers';
-const REPORTS = 'ftReports';
+const REPORTS = 'ftReports';                    // 倒木報告
+const ACTIVITY_REPORTS = 'ftActivityReports';   // 報告書(様式の名前「山林部会活動報告」から)
 
 // 待つ上限[ms]。電波が弱いと、成功も失敗もしないまま止まることがあるため
 const TIMEOUT_MS = 20000;
@@ -23,6 +25,8 @@ const PHOTO_TIMEOUT_MS = 60000;
 
 // 報告書作成の一覧に出す倒木報告の数(新しい順)
 export const REPORT_LIST_LIMIT = 100;
+// 保存した報告書の一覧に出す数。無料の枠に入る数(写真 5 枚ずつで 200 件ほど)より多くし、古いものも開けるようにする
+export const ACTIVITY_LIST_LIMIT = 300;
 
 // 送る写真 1 枚の上限(Firestore の 1 件の上限 1 MiB より小さくする)
 const PHOTO_MAX_BYTES = 900 * 1024;
@@ -183,8 +187,8 @@ export async function saveUsers({ set, remove }, updatedBy) {
   await withTimeout(batch.commit());
 }
 
-// ===== 倒木報告 =====
-// 新しい倒木報告の id。送るのに失敗してやり直すとき、同じ id を使えば二重にならない
+// ===== 倒木報告・報告書で共通 =====
+// 新しい倒木報告・報告書の id。送るのに失敗してやり直すとき、同じ id を使えば二重にならない
 export function newReportId() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
@@ -205,30 +209,33 @@ async function fitPhoto(blob) {
   throw new Error('写真を送れる大きさに縮められませんでした');
 }
 
-// 画面で開いた後に、サーバーの倒木報告が直された・消されたとき
-function changedError() {
-  return Object.assign(new Error('この倒木報告は、ほかで直されたか消されています。開き直してください'), { code: 'ft/changed' });
+// 画面で開いた後に、サーバーの倒木報告・報告書が直された・消されたとき
+const NAMES = { [REPORTS]: '倒木報告', [ACTIVITY_REPORTS]: '報告書' };
+function changedError(collectionName) {
+  return Object.assign(new Error(`この${NAMES[collectionName]}は、ほかで直されたか消されています。開き直してください`), { code: 'ft/changed' });
 }
 
-// 倒木報告を送る・直す。
+// 本体と写真の画像を送る・直す。
 // - 新しい写真を先に送り、報告の本体を最後に書く(途中で失敗しても、写真の欠けた報告が一覧に出ないようにするため)。
 // - 直すときは、外した写真の画像も消す。本体の書き換えと同時に行う(片方だけになるのを防ぐため)。
 // - 直す・消すことができるのは、送った本人だけ(docs/ft-firestore.rules)。
-// report:   { reportType('found' / 'process' / ''), reporterName, reportDate('2026-12-22'), place, body, photos(選んだ順。新しい写真には画像 blob が要る) }
-// isEdit:   送った報告を直すとき true
+// fields:   本体に書く項目(写真の一覧 photos は、写真の見出しなども含めて、呼ぶ側で作る)
+// photos:   写真(新しい写真には画像 blob が要る)
+// createFields: 最初に書くときだけ足す項目
+// isEdit:   もうサーバーにあるものを直すとき true
 // uploaded: 画像を送り終えた写真の id(Set)。失敗してやり直すときに同じものを渡すと、続きから送る
 // onProgress(n, total): 新しい写真の n 枚目を送り始めるときに呼ぶ
-export async function saveReport(id, report, { me, isEdit, uploaded, onProgress }) {
+async function saveWithPhotos(collectionName, id, { fields, photos, createFields = () => ({}) }, { me, isEdit, uploaded, onProgress }) {
   const { F, db } = await connect();
-  const ref = F.doc(db, REPORTS, id);
+  const ref = F.doc(db, collectionName, id);
   const snap = await withTimeout(F.getDoc(ref));
-  if (isEdit && !snap.exists()) throw changedError();
+  if (isEdit && !snap.exists()) throw changedError(collectionName);
   // 新しく送るときも、前回書けたのに返事が届かなかっただけなら、もうサーバーにある。そのときは今の内容に直す
   const before = snap.exists() ? snap.data().photos.map((p) => p.id) : [];
 
-  const newPhotos = report.photos.filter((p) => !before.includes(p.id) && !uploaded.has(p.id));
+  const newPhotos = photos.filter((p) => !before.includes(p.id) && !uploaded.has(p.id));
   // 画像の無い写真は、直している間に別の端末で外されたもの(サーバーの画像も、もう消えている)
-  if (newPhotos.some((p) => !p.blob)) throw changedError();
+  if (newPhotos.some((p) => !p.blob)) throw changedError(collectionName);
   for (const [i, photo] of newPhotos.entries()) {
     onProgress(i + 1, newPhotos.length);
     const jpeg = await fitPhoto(photo.blob);
@@ -237,22 +244,40 @@ export async function saveReport(id, report, { me, isEdit, uploaded, onProgress 
     uploaded.add(photo.id);
   }
 
-  const fields = {
-    reportType: report.reportType,
-    reporterName: report.reporterName,
-    reportDate: report.reportDate,
-    place: report.place,
-    body: report.body,
-    photos: report.photos.map(({ id: photoId, name, timeMs, lat, lng }) => ({
-      id: photoId, name: name || '', timeMs: Number.isFinite(timeMs) ? timeMs : null, lat, lng
-    }))
-  };
-  const now = new Set(report.photos.map((p) => p.id));
+  const now = new Set(photos.map((p) => p.id));
   const removed = [...new Set([...before, ...uploaded])].filter((photoId) => !now.has(photoId));
   await commitWithPhotoDeletes(F, db, ref, removed, (batch) => {
     if (snap.exists()) batch.update(ref, { ...fields, updatedAt: F.serverTimestamp() });
-    else batch.set(ref, { ...fields, createdBy: me, createdAt: F.serverTimestamp() });
+    else batch.set(ref, { ...fields, ...createFields(F), createdBy: me, createdAt: F.serverTimestamp() });
   });
+}
+
+// 本体に書く、写真 1 枚の中身
+function photoFields({ id, name, timeMs, lat, lng }) {
+  return { id, name: name || '', timeMs: Number.isFinite(timeMs) ? timeMs : null, lat, lng };
+}
+
+// 写真を、画像(blob)付きで読む。返す写真は photos.js の写真と同じ形({ id, name, timeMs, lat, lng, blob })に、本体の値を足したもの
+async function loadPhotos(collectionName, report, onProgress) {
+  const { F, db } = await connect();
+  const photos = [];
+  for (const [i, photo] of report.photos.entries()) {
+    onProgress(i + 1, report.photos.length);
+    const snap = await withTimeout(F.getDoc(F.doc(db, collectionName, report.id, 'photos', photo.id)), PHOTO_TIMEOUT_MS);
+    // 一覧を開いた後に、書いた人が直したか、消した
+    if (!snap.exists()) throw changedError(collectionName);
+    photos.push({ ...photo, blob: new Blob([snap.data().image.toUint8Array()], { type: 'image/jpeg' }) });
+  }
+  return photos;
+}
+
+// ===== 倒木報告 =====
+// 倒木報告を送る・直す。
+// report: { reportType('found' / 'process' / ''), reporterName, reportDate('2026-12-22'), place, body, photos(選んだ順) }
+export function saveReport(id, report, options) {
+  const { reportType, reporterName, reportDate, place, body, photos } = report;
+  const fields = { reportType, reporterName, reportDate, place, body, photos: photos.map(photoFields) };
+  return saveWithPhotos(REPORTS, id, { fields, photos }, options);
 }
 
 // 送った倒木報告を、写真の画像ごと消す
@@ -311,16 +336,73 @@ export async function listMyReports(me) {
   return snap.docs.map(toReport).sort((x, y) => y.createdMs - x.createdMs);
 }
 
-// 倒木報告の写真を、画像(blob)付きで読む。返す写真は photos.js の写真と同じ形({ id, name, timeMs, lat, lng, blob })
-export async function loadReportPhotos(report, onProgress) {
+// 倒木報告の写真を、画像付きで読む
+export function loadReportPhotos(report, onProgress) {
+  return loadPhotos(REPORTS, report, onProgress);
+}
+
+// ===== 報告書(報告書作成で「保存」したもの。2026-12-25 利用者の指示) =====
+// 見るのは登録された利用者の全員、直す・消すのは作った本人だけ(docs/ft-firestore.rules)。
+// 写真は、もとの倒木報告とは別に、同じ大きさのまま報告書の側にも持つ(倒木報告が直されても消されても、報告書は変わらない)。
+
+// 文字の項目(名前は項目設定の項目の key と同じ。写真の見出しは photos の中の caption)
+const ACTIVITY_TEXT_FIELDS = [
+  'title', 'reportType', 'caseId', 'subject', 'date', 'weather', 'writer', 'place', 'reportTo', 'reportMeans',
+  'reportDate', 'participants', 'body', 'contactReportTo', 'contactGov', 'notes',
+  'treeReportId'   // もとの倒木報告の id(端末の写真から作ったときは空)
+];
+
+function activityTexts(data) {
+  return Object.fromEntries(ACTIVITY_TEXT_FIELDS.map((key) => [key, String(data[key] ?? '')]));
+}
+
+function toActivityReport(d) {
+  const data = d.data();
+  return {
+    id: d.id,
+    ...activityTexts(data),
+    temperature: Number.isFinite(data.temperature) ? data.temperature : null,
+    photos: Array.isArray(data.photos) ? data.photos : [],
+    createdBy: String(data.createdBy ?? ''),
+    updatedMs: data.updatedAt?.toMillis?.() ?? 0
+  };
+}
+
+// 報告書を保存する・直す。
+// report: 文字の項目(ACTIVITY_TEXT_FIELDS)・temperature(数字か null)・photos(選んだ順。caption 付き)
+export function saveActivityReport(id, report, options) {
+  const fields = {
+    ...activityTexts(report),
+    temperature: report.temperature,
+    photos: report.photos.map((p) => ({ ...photoFields(p), caption: p.caption || '' }))
+  };
+  // 保存した日時は、最初の保存でも入れる(一覧を新しい順に並べるため。項目の無いものは、一覧に出なくなる)
+  const createFields = (F) => ({ updatedAt: F.serverTimestamp() });
+  return saveWithPhotos(ACTIVITY_REPORTS, id, { fields, photos: report.photos, createFields }, options);
+}
+
+// 保存した報告書の一覧(保存した順の新しいものから ACTIVITY_LIST_LIMIT 件)。写真の画像は含まない
+export async function listActivityReports() {
   const { F, db } = await connect();
-  const photos = [];
-  for (const [i, photo] of report.photos.entries()) {
-    onProgress(i + 1);
-    const snap = await withTimeout(F.getDoc(F.doc(db, REPORTS, report.id, 'photos', photo.id)), PHOTO_TIMEOUT_MS);
-    // 一覧を開いた後に、送った人が直したか、消した
-    if (!snap.exists()) throw changedError();
-    photos.push({ ...photo, blob: new Blob([snap.data().image.toUint8Array()], { type: 'image/jpeg' }) });
-  }
-  return photos;
+  const q = F.query(F.collection(db, ACTIVITY_REPORTS), F.orderBy('updatedAt', 'desc'), F.limit(ACTIVITY_LIST_LIMIT));
+  const snap = await withTimeout(F.getDocs(q));
+  return snap.docs.map(toActivityReport);
+}
+
+// 報告書を 1 つ、写真の画像付きで読む(一覧を開いた後に直されていても、今の内容になるよう、本体から読み直す)
+export async function loadActivityReport(id, onProgress) {
+  const { F, db } = await connect();
+  const snap = await withTimeout(F.getDoc(F.doc(db, ACTIVITY_REPORTS, id)));
+  if (!snap.exists()) throw changedError(ACTIVITY_REPORTS);
+  const report = toActivityReport(snap);
+  return { ...report, photos: await loadPhotos(ACTIVITY_REPORTS, report, onProgress) };
+}
+
+// 報告書を、写真の画像ごと消す(もう無ければ何もしない)
+export async function deleteActivityReport(id) {
+  const { F, db } = await connect();
+  const ref = F.doc(db, ACTIVITY_REPORTS, id);
+  const snap = await withTimeout(F.getDoc(ref));
+  if (!snap.exists()) return;
+  await commitWithPhotoDeletes(F, db, ref, toActivityReport(snap).photos.map((p) => p.id), (batch) => batch.delete(ref));
 }

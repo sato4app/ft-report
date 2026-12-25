@@ -19,7 +19,7 @@
   - ft-report で新しく作るファイルは、名前の頭に `ft-` を付ける（新しく作るフォルダは `ft`）。
   - ft-report の処理は `ft-` の新しいファイルに置き、minoh-hiking 由来のファイルは必要な行だけを書き換える。
   - minoh-hiking 由来の英語の文言・言語の設定、保存キー（`minoh-hiking.` で始まるもの）、IndexedDB の名前などは変えない。
-- 倒木報告と利用者の一覧は、サーバー（Firebase）に置いて、登録された利用者で共有する（2026-12-22。`docs/ft-funcspec-share.md`）。その種のコードは ft-report にだけ置く。ft-report は外部への送信を行うが、minoh-hiking 由来の文言（よくある質問の「外部へ送信しない」など）は書き換えない（2026-12-22 利用者の指示）。
+- 倒木報告・報告書・利用者の一覧は、サーバー（Firebase）に置いて、登録された利用者で共有する（2026-12-22。報告書は 2026-12-25 から。`docs/ft-funcspec-share.md`）。その種のコードは ft-report にだけ置く。ft-report は外部への送信を行うが、minoh-hiking 由来の文言（よくある質問の「外部へ送信しない」など）は書き換えない（2026-12-22 利用者の指示）。
 
 ## 3. 公開データ
 
@@ -50,7 +50,7 @@ minoh-hiking と同じ 2 段階で配信する。
 | `assets/ft-startup-20261126-v3.odg` | 起動時画面の画像の元データ（LibreOffice Draw）。`-v1`・`-v2` は前の版。公開しない（`public/` の外） |
 | `assets/ft-startup-1024x1835.png` | 起動時画面の画像の絵の部分。公開しない |
 | `public/js/ft/ft-main.js` | ft-report だけの処理の入口（`initFt()`）。起動時画面の倒木報告のボタン（倒木報告・報告書作成・項目設定・管理者設定）を作る。 |
-| `public/js/ft/ft-report-screen.js` | 報告の画面（写真の選択・入力・出力）。発見報告・処理報告は、入力の画面で選ぶ |
+| `public/js/ft/ft-report-screen.js` | 報告の画面（写真の選択・入力・保存・出力）。発見報告・処理報告は、入力の画面で選ぶ |
 | `public/js/ft/ft-report-data.js` | 報告書の中身の組み立て（PDF・Excel で共通）と、地図データ（緊急ポイント・ルート）の読み込み |
 | `public/js/ft/ft-report-layout.js` | 報告書の様式の配置と PDF の作成 |
 | `public/js/ft/ft-report-map.js` | 報告書の地図の画像 |
@@ -59,7 +59,7 @@ minoh-hiking と同じ 2 段階で配信する。
 | `public/js/ft/ft-item-settings.js` | 項目設定の画面（倒木報告用・報告書作成用） |
 | `public/js/ft/ft-weather.js` | 発見報告の「天気・気温を調べる」（箕面大滝付近の天気・気温を Open-Meteo から取る） |
 | `public/js/ft/ft-tree-report.js` | 倒木報告の画面 |
-| `public/js/ft/ft-report-start.js` | 報告書作成の始めの画面（もとにする倒木報告・写真を選ぶ） |
+| `public/js/ft/ft-report-start.js` | 報告書作成の始めの画面（もとにする倒木報告・写真を選ぶ。保存した報告書を開く） |
 | `public/js/ft/ft-admin-settings.js` | 管理者設定の画面（利用者の一覧） |
 | `public/js/ft/ft-login.js` | ログインの画面 |
 | `public/js/ft/ft-server.js`・`ft-firebase-config.js` | サーバー（Firebase）とのやり取りと、接続先 |
@@ -72,6 +72,7 @@ minoh-hiking と同じ 2 段階で配信する。
 | `docs/ft-funcspec-process.md` | 処理報告の機能仕様書（2026-11-27 実装。今は報告の種類で「処理報告」を選ぶだけで、ほかは発見報告と同じ） |
 | `docs/ft-funcspec-share.md` | 倒木報告・報告書作成・管理者設定の機能仕様書（2026-12-22 実装） |
 | `docs/ft-firebase-setup.md` | サーバー（Firebase）の用意の手順 |
+| `docs/ft-firebase-dbspec.md` | サーバー（Firebase）に置くデータの仕様（倒木報告・報告書の項目、読み書きできる人、容量の目安） |
 | `docs/ft-firestore.rules` | Firestore のルール（だれが読み書きできるか）。コンソールに貼り付けて使う |
 | `docs/ft-funcspec-explore.md` | 探索・案内の機能仕様書（2026-11-27 実装。2026-11-28 に ft-report から外し、minoh-hiking の「場所を検索」に移した） |
 

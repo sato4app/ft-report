@@ -79,7 +79,7 @@ export function formatPhotoTime(timeMs) {
   return `${pad2(d.getMonth() + 1)}/${pad2(d.getDate())} ${formatHm(d)}`;
 }
 
-// 倒木報告の写真の一覧に出す、撮影日時の書き方(2026/12/25 10:00)。不明なら空
+// 倒木報告の写真の一覧の撮影日時や、報告書の一覧の保存した日時の書き方(2026/12/25 10:00)。不明なら空
 export function formatPhotoDateTime(timeMs) {
   if (!Number.isFinite(timeMs)) return '';
   const d = new Date(timeMs);
