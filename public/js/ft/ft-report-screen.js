@@ -65,13 +65,14 @@ export function openReportScreen({ treeReport = null, saved = null, me = '' } = 
     settings: saved ? savedSettings(saved) : loadItemSettings('report'), // 項目設定(入力する項目・初期値・候補)
     treeReport,
     // サーバーに保存する報告書
-    //   id           … 保存に失敗してやり直しても同じものを使う(二重に保存しないため)
+    //   id           … 新しいものは、最初に「保存」を押したときに決める(id に保存の日時が入るため)。
+    //                  保存に失敗してやり直しても同じものを使う(二重に保存しないため)
     //   stored       … もうサーバーにあるか(保存したか、保存したものを開いた)
     //   readOnly     … ほかの人が作ったもの(見る・PDF を出すだけ)
     //   uploaded     … 画像を送り終えた写真の id(→ ft-server.js の saveWithPhotos)
     //   savedKey     … 最後に保存した中身(→ contentKey。閉じるときに、直しかけかどうかを見る)
     doc: {
-      id: saved?.id ?? newReportId(),
+      id: saved?.id ?? null,
       stored: Boolean(saved),
       readOnly,
       createdBy: saved?.createdBy ?? '',
@@ -724,6 +725,7 @@ async function storeReport() {
   }
   const session = await requireLogin();
   if (!session || state?.el !== el) return;
+  doc.id ??= newReportId();
   const ok = await runServer('報告書を保存しています。', '保存できませんでした。入れた内容は残っています', (busy) => (
     saveActivityReport(doc.id, report, {
       me: session.email,

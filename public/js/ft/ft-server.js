@@ -188,9 +188,15 @@ export async function saveUsers({ set, remove }, updatedBy) {
 }
 
 // ===== 倒木報告・報告書で共通 =====
-// 新しい倒木報告・報告書の id。送るのに失敗してやり直すとき、同じ id を使えば二重にならない
+// 新しい倒木報告・報告書の id。「今の日時(日本時間)-4 桁の乱数」の形(例: 20261225-1431-0427。2026-12-25 利用者の指示)。
+// - 送信・保存の日時が入るよう、最初に「送信」「保存」を押したときに呼ぶ。
+// - 送るのに失敗してやり直すときは、同じ id を使う(二重にならないようにするため)。
+// - 乱数は、同じ分に送ったものの id が重ならないようにするため。端末の時差の設定によらず、日本時間にする
+const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 export function newReportId() {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  const [date, time] = new Date(Date.now() + JST_OFFSET_MS).toISOString().split('T');
+  const random = String(Math.floor(Math.random() * 10000)).padStart(4, '0');
+  return `${date.replaceAll('-', '')}-${time.slice(0, 5).replace(':', '')}-${random}`;
 }
 
 async function fitPhoto(blob) {

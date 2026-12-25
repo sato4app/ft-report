@@ -48,7 +48,8 @@ function closeTreeReport() {
 }
 
 // ===== 書いている倒木報告(新しいものか、直しているもの) =====
-//   id           … 倒木報告の id。送り直しても同じものを使う(二重に送らないため)
+//   id           … 倒木報告の id。新しいものは、最初に「送信」を押したときに決める(id に送信の日時が入るため)。
+//                  送り直しても同じものを使う(二重に送らないため)
 //   editing      … 直している倒木報告(サーバーから読んだもの)。新しいものは null
 //   selected     … 選んだ写真の id(選んだ順)
 //   uploaded     … 画像を送り終えた写真の id(→ ft-server.js の saveReport)
@@ -56,7 +57,7 @@ function closeTreeReport() {
 //   urls         … そのうち、この端末に無い写真の画像の URL(id → URL)
 //   initial      … 画面に出したときの場所・報告内容(書きかけかどうかを見るため。→ setDraft)
 function newDraft() {
-  return { id: newReportId(), editing: null, selected: [], uploaded: new Set(), serverPhotos: new Map(), urls: new Map(), initial: null };
+  return { id: null, editing: null, selected: [], uploaded: new Set(), serverPhotos: new Map(), urls: new Map(), initial: null };
 }
 
 function releaseDraft() {
@@ -342,6 +343,7 @@ async function send() {
     return;
   }
   const isEdit = Boolean(draft.editing);
+  draft.id ??= newReportId();
   const ok = await runBusy(
     isEdit ? '倒木報告を保存しています。' : '倒木報告を送っています。',
     isEdit ? '保存できませんでした。入れた内容は残っています' : '倒木報告を送れませんでした。入れた内容は残っています',
