@@ -2,7 +2,7 @@
 // docs/ft-funcspec-process.md(処理報告。発見報告との違いだけを書いている)。
 // 起動時画面の「報告書作成」→ 始めの画面(ft-report-start.js)から、openReportScreen で開く。
 // 倒木報告(docs/ft-funcspec-share.md)から作るときは、その写真・報告の種類・報告者・場所・報告内容が入った状態で始まる。
-// ① 写真の選択 →「次へ」→ ② 入力 →「PDF出力」→ ③ ファイル名の確認 → 共有・保存。
+// ① 写真の選択 →「次へ」→ ② 入力 →「PDF出力」→ ③ ファイル名の確認 → 保存(端末に)。
 // ② の「保存」で、入力した内容と写真をサーバーに保存する(2026-12-25 利用者の指示。ログインが要る。データの仕様は docs/ft-firebase-dbspec.md)。
 // 保存した報告書は、始めの画面の「保存した報告書」から ② の画面で開く。作った本人は直す・消すことができ、
 // ほかの利用者は見る・PDF を出すことだけができる(欄は書き換えられない)。
@@ -313,10 +313,7 @@ function buildDom() {
         </div>
         <p class="modal-note" data-ft-export-note></p>
         <div class="button-group button-group-row">
-          <button type="button" class="btn btn-primary" data-ft-share>共有</button>
           <button type="button" class="btn btn-primary" data-ft-save>保存</button>
-        </div>
-        <div class="button-group ft-found-export-cancel">
           <button type="button" class="btn btn-neutral" data-ft-export-cancel>キャンセル</button>
         </div>
       </div>
@@ -373,7 +370,6 @@ function buildDom() {
     weatherNote: q('[data-ft-weather-note]'),
     fileName: exportModal.querySelector('#ftFoundFileName'),
     exportNote: exportModal.querySelector('[data-ft-export-note]'),
-    share: exportModal.querySelector('[data-ft-share]'),
     save: exportModal.querySelector('[data-ft-save]')
   };
 
@@ -389,10 +385,9 @@ function buildDom() {
     else if (t.hasAttribute('data-ft-weather')) lookupWeather();
   });
   exportModal.addEventListener('click', (e) => {
-    const t = e.target.closest('[data-ft-export-cancel], [data-ft-share], [data-ft-save]');
+    const t = e.target.closest('[data-ft-export-cancel], [data-ft-save]');
     if (!t) return;
     if (t.hasAttribute('data-ft-export-cancel')) closeExportModal();
-    else if (t.hasAttribute('data-ft-share')) sharePdf();
     else if (t.hasAttribute('data-ft-save')) savePdf();
   });
 
@@ -797,21 +792,10 @@ async function startOutput() {
   openExportModal(defaultReportFileName(report), result.pageCount);
 }
 
-// 共有メニューで PDF を渡せるか
-function canSharePdf() {
-  try {
-    return typeof navigator.share === 'function' && typeof navigator.canShare === 'function'
-      && navigator.canShare({ files: [new File(['%PDF'], 'check.pdf', { type: 'application/pdf' })] });
-  } catch {
-    return false;
-  }
-}
-
 function openExportModal(name, pageCount) {
   const { el } = state;
   el.fileName.value = name;
   el.exportNote.textContent = `${pageCount} ページの PDF です。ファイル名の後ろに「.pdf」が付きます。`;
-  el.share.hidden = !canSharePdf();
   el.exportModal.hidden = false;
 }
 
@@ -824,22 +808,6 @@ function closeExportModal() {
 function exportFileName() {
   const typed = sanitizeFileName(state.el.fileName.value.replace(/\.pdf$/i, ''));
   return typed || defaultReportFileName(state.pdf.report);
-}
-
-// 共有: 押した操作の中で、待たずに共有の画面を開く(待つと、端末によっては開けなくなる)
-async function sharePdf() {
-  if (!state?.pdf) return;
-  const name = exportFileName();
-  const file = new File([state.pdf.blob], `${name}.pdf`, { type: 'application/pdf' });
-  try {
-    await navigator.share({ files: [file], title: name });
-  } catch (err) {
-    if (err?.name === 'AbortError') return;   // 共有の画面を閉じた(ファイル名の確認に戻る)
-    showToast(`共有できませんでした（${errorText(err)}）`, { durationSec: 5 });
-    return;
-  }
-  closeExportModal();
-  showToast('報告書を共有しました');
 }
 
 // 保存: 端末に保存(ダウンロード)。保存されたかどうかはアプリに分からないので、完了の知らせは出さない

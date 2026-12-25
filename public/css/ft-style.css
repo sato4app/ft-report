@@ -384,15 +384,11 @@
   accent-color: var(--ft-theme);
 }
 
-/* ファイル名の確認: 入力欄を行の残りの幅いっぱいにする。キャンセルは共有・保存の下に置く */
+/* ファイル名の確認: 入力欄を行の残りの幅いっぱいにする */
 #ftFoundFileName {
   flex: 1 1 auto;
   width: auto;
   padding: 0.3rem 0.4rem;
-}
-
-.ft-found-export-cancel {
-  padding-top: 0;
 }
 
 /* 項目設定で「入力しない」にした欄は隠す(.ft-field などは display を指定しているため、hidden を明示する) */
