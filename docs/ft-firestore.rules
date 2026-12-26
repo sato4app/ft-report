@@ -2,7 +2,11 @@
 // Firebase コンソールの Firestore Database →「ルール」に、このファイルの中身を全部貼り付けて「公開」する
 // (手順は docs/ft-firebase-setup.md)。このファイルを直しただけでは、サーバーには反映されない。
 //
-// 読み書きできるのは「利用者」だけ。利用者とは、次の両方を満たす人:
+// 今はログインを使わない(下の useLogin() が false。2026-12-26 利用者の指示)。
+// この間は、だれでも(アプリを開いた人のほか、接続先を知っている人も)すべてのデータを見る・足す・直す・消すことができる。
+// 項目の型と字数だけは確かめる。
+//
+// useLogin() を true にすると、読み書きできるのは「利用者」だけになる。利用者とは、次の両方を満たす人:
 //   - メールアドレスとパスワードでログインし、確認のメールで本人のものと確かめてある
 //   - ftUsers(利用者設定の一覧)に、そのメールアドレスが登録されている
 // 管理者(admin)のフラグは、今は記録するだけで、ここでは見ない(2026-12-22 利用者の決定)。
@@ -10,6 +14,10 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ログインを使うか。アプリ(public/js/ft/ft-firebase-config.js の USE_LOGIN)と同じ値にする
+    function useLogin() {
+      return false;
+    }
     function verified() {
       return request.auth != null && request.auth.token.email_verified == true;
     }
@@ -17,13 +25,21 @@ service cloud.firestore {
       return request.auth.token.email.lower();
     }
     function isMember() {
-      return verified() && exists(/databases/$(database)/documents/ftUsers/$(myEmail()));
+      return !useLogin() || (verified() && exists(/databases/$(database)/documents/ftUsers/$(myEmail())));
+    }
+    // createdBy・updatedBy に書く、自分の名前(ログインを使わない間は空)
+    function writerId() {
+      return useLogin() ? myEmail() : '';
+    }
+    // 直す・消すことができるか。createdBy は、もうサーバーにあるものの値(ログインを使わない間は、だれでも)
+    function isOwner(createdBy) {
+      return !useLogin() || createdBy == myEmail();
     }
 
-    // 利用者の一覧。1 件の名前(id)は、小文字のメールアドレス
-    match /ftUsers/{email} {
+    // 利用者の一覧。1 件の名前(id)は、小文字のメールアドレス。メールアドレスが無い利用者は、「@」の入らない文字
+    match /ftUsers/{userId} {
       // 登録されているかどうかは、本人なら登録の前でも確かめられる
-      allow get: if verified() && (email == myEmail() || isMember());
+      allow get: if isMember() || (verified() && userId == myEmail());
       allow list: if isMember();
       allow create, update: if isMember()
         && request.resource.data.keys().hasOnly(['name', 'affiliation', 'email', 'admin', 'updatedAt', 'updatedBy'])
@@ -33,13 +49,14 @@ service cloud.firestore {
         // 所属は後から足した項目。古い版のアプリは書かないので、無くてもよい
         && request.resource.data.get('affiliation', '') is string
         && request.resource.data.get('affiliation', '').size() <= 100
-        && request.resource.data.email == email
-        && email == email.lower()
+        // メールアドレスは任意(2026-12-26)
+        && ((request.resource.data.email == userId && userId == userId.lower())
+          || (request.resource.data.email == '' && !userId.matches('.*@.*')))
         && request.resource.data.admin is bool
         && request.resource.data.updatedAt == request.time
-        && request.resource.data.updatedBy == myEmail();
+        && request.resource.data.updatedBy == writerId();
       // 自分は消せない(だれも入れなくなるのを防ぐ)
-      allow delete: if isMember() && email != myEmail();
+      allow delete: if isMember() && (!useLogin() || userId != myEmail());
     }
 
     // 設定(起動時画面の「設定」)。全員で共通の 1 件だけで、利用者なら、だれでも見る・直すことができる。
@@ -52,10 +69,10 @@ service cloud.firestore {
         && request.resource.data.affiliations.size() <= 50
         && request.resource.data.affiliations.join('').size() <= 5000
         && request.resource.data.updatedAt == request.time
-        && request.resource.data.updatedBy == myEmail();
+        && request.resource.data.updatedBy == writerId();
     }
 
-    // 倒木報告。直す・消すことができるのは、送った本人だけ
+    // 倒木報告。直す・消すことができるのは、保存した本人だけ
     match /ftReports/{reportId} {
       function validReport() {
         return request.resource.data.keys().hasOnly(
@@ -75,29 +92,29 @@ service cloud.firestore {
       allow read: if isMember();
       allow create: if isMember()
         && validReport()
-        && request.resource.data.createdBy == myEmail()
+        && request.resource.data.createdBy == writerId()
         && request.resource.data.createdAt == request.time;
       allow update: if isMember()
-        && resource.data.createdBy == myEmail()
+        && isOwner(resource.data.createdBy)
         && validReport()
         && request.resource.data.createdBy == resource.data.createdBy
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time;
       // もう無いもの(resource が null)は、消せたことにする(返事が届かず、やり直したときのため)
       allow delete: if isMember()
-        && (resource == null || resource.data.createdBy == myEmail());
+        && (resource == null || isOwner(resource.data.createdBy));
 
       // 写真の画像。報告の本体より先に送るので、送った人を写真にも書いておき、それで本人かどうかを見る
       match /photos/{photoId} {
         allow read: if isMember();
         allow create, update: if isMember()
-          && (resource == null || resource.data.createdBy == myEmail())
+          && (resource == null || isOwner(resource.data.createdBy))
           && request.resource.data.keys().hasOnly(['image', 'createdBy'])
-          && request.resource.data.createdBy == myEmail()
+          && request.resource.data.createdBy == writerId()
           && request.resource.data.image is bytes
           && request.resource.data.image.size() <= 1000000;
         allow delete: if isMember()
-          && (resource == null || resource.data.createdBy == myEmail());
+          && (resource == null || isOwner(resource.data.createdBy));
       }
     }
 
@@ -134,27 +151,27 @@ service cloud.firestore {
       allow read: if isMember();
       allow create: if isMember()
         && validActivityReport()
-        && request.resource.data.createdBy == myEmail()
+        && request.resource.data.createdBy == writerId()
         && request.resource.data.createdAt == request.time;
       allow update: if isMember()
-        && resource.data.createdBy == myEmail()
+        && isOwner(resource.data.createdBy)
         && validActivityReport()
         && request.resource.data.createdBy == resource.data.createdBy
         && request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if isMember()
-        && (resource == null || resource.data.createdBy == myEmail());
+        && (resource == null || isOwner(resource.data.createdBy));
 
       // 写真の画像。決まりは倒木報告の写真と同じ
       match /photos/{photoId} {
         allow read: if isMember();
         allow create, update: if isMember()
-          && (resource == null || resource.data.createdBy == myEmail())
+          && (resource == null || isOwner(resource.data.createdBy))
           && request.resource.data.keys().hasOnly(['image', 'createdBy'])
-          && request.resource.data.createdBy == myEmail()
+          && request.resource.data.createdBy == writerId()
           && request.resource.data.image is bytes
           && request.resource.data.image.size() <= 1000000;
         allow delete: if isMember()
-          && (resource == null || resource.data.createdBy == myEmail());
+          && (resource == null || isOwner(resource.data.createdBy));
       }
     }
   }

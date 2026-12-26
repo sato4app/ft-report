@@ -3,16 +3,19 @@
 // 段階は 2 つ(modal の中の data-step):
 //   list … 登録された利用者の一覧(所属・名前・管理者)。押すと form に進む
 //   form … 1 人分の所属・名前・メールアドレス・管理者を入れる・直す・消す
-// 一覧はサーバーにあり、全員で同じものを使う。
-// ここに登録したメールアドレスの人だけが、倒木報告を保存する・見ることができる(docs/ft-firestore.rules)。
+// 一覧はサーバーにあり、全員で同じものを使う。登録した名前は、報告者・記入者の候補に出る。
+// - メールアドレスは任意(2026-12-26 利用者の指示)。ログインに使うので、ログインを使うとき(ft-firebase-config.js の
+//   USE_LOGIN)は、登録したメールアドレスの人だけが、倒木報告を保存する・見ることができる(docs/ft-firestore.rules)。
 // - 管理者のフラグは、今は記録するだけ(2026-12-22 利用者の決定)。オンでもオフでも、使える機能は同じ。
 // - 「保存」「削除」は 1 人ずつ、その場でサーバーに書く。「キャンセル」「×」は保存しない。
 // - 自分は消せない・自分のメールアドレスは変えられない(だれも入れなくなるのを防ぐため)。
+//   ログインを使わない間は、だれが自分か分からないので、この決まりは無い。
 import { blurActiveElement } from '../common/ui.js';
 import { showToast } from '../common/messages.js';
 import { escapeHtml } from '../common/utils.js';
 import { createFtModal, runBusy } from './ft-ui.js';
 import { requireLogin } from './ft-login.js';
+import { USE_LOGIN } from './ft-firebase-config.js';
 import {
   listUsers, saveUser, deleteUser, loadAffiliations, normalizeEmail, signOutServer, serverErrorText
 } from './ft-server.js';
@@ -30,8 +33,8 @@ export async function openAdminSettings() {
     [users, affiliations] = await Promise.all([listUsers(), readAffiliations()]);
   });
   if (!ok || state) return;
-  // editing は form で直している利用者(足すときは null)、affiliations は所属の候補
-  state = { session, users, affiliations, editing: null, el: null };
+  // editing は form で直している利用者(足すときは null)、plainId はメールアドレスの無いときの id、affiliations は所属の候補
+  state = { session, users, affiliations, editing: null, plainId: '', el: null };
   buildDom();
   showList();
 }
@@ -61,7 +64,9 @@ function buildDom() {
     onClose: closeAdminSettings,
     bodyHtml: `
       <div class="modal-body" data-step="list">
-        <p class="modal-note ft-items-note">ここに登録した人が、自分のメールアドレスでログインして、倒木報告を保存したり見たりできます。直す人を押してください。「管理者」は今は記録するだけで、使える機能は同じです。</p>
+        <p class="modal-note ft-items-note">${USE_LOGIN
+          ? 'ここに登録した人が、自分のメールアドレスでログインして、倒木報告を保存したり見たりできます。'
+          : 'ここに登録した人の名前が、倒木報告の報告者と、報告書作成の記入者の候補に出ます。'}直す人を押してください。「管理者」は今は記録するだけで、使える機能は同じです。</p>
         <div class="ft-user-list">
           <div class="ft-user-row ft-user-row-head" aria-hidden="true"><span>所属</span><span>名前</span><span>管理者</span></div>
           <div data-ft-users></div>
@@ -70,8 +75,8 @@ function buildDom() {
           <button type="button" class="btn btn-primary" data-ft-add>利用者を追加</button>
           <button type="button" class="btn btn-neutral" data-ft-close>閉じる</button>
         </div>
-        <p class="modal-note ft-admin-me" data-ft-me></p>
-        <div class="button-group ft-items-reset">
+        <p class="modal-note ft-admin-me" data-ft-me${USE_LOGIN ? '' : ' hidden'}></p>
+        <div class="button-group ft-items-reset"${USE_LOGIN ? '' : ' hidden'}>
           <button type="button" class="btn btn-secondary" data-ft-logout>ログアウト</button>
         </div>
       </div>
@@ -116,7 +121,7 @@ function buildDom() {
   };
   state.el.users.addEventListener('click', (e) => {
     const row = e.target.closest('[data-ft-user]');
-    if (row) showForm(state.users.find((u) => u.email === row.dataset.ftUser));
+    if (row) showForm(state.users.find((u) => u.id === row.dataset.ftUser));
   });
   q('[data-ft-add]').addEventListener('click', () => {
     showForm(null);
@@ -141,40 +146,49 @@ function showStep(step, heading) {
 function showList() {
   const { el, session, users } = state;
   el.users.innerHTML = users.map((u) => `
-    <button type="button" class="ft-user-row" data-ft-user="${escapeHtml(u.email)}">
+    <button type="button" class="ft-user-row" data-ft-user="${escapeHtml(u.id)}">
       <span>${escapeHtml(u.affiliation)}</span>
       <span>${escapeHtml(u.name)}</span>
       <span>${u.admin ? '<span role="img" aria-label="管理者">○</span>' : ''}</span>
     </button>`).join('');
   // 自分の名前は、この画面で直していることがあるので、一覧の方を使う
-  const me = users.find((u) => u.email === session.email);
+  const me = users.find((u) => isMe(u));
   el.me.textContent = `ログイン中: ${me?.name ?? session.name}（${session.email}）`;
   showStep('list', '利用者設定');
+}
+
+// ログインしている人か(ログインを使わない間は、いつも false)
+function isMe(user) {
+  return USE_LOGIN && user?.email === state.session.email;
 }
 
 // ===== 1 人分の入力 =====
 // user: 直す利用者(足すときは null)
 function showForm(user) {
-  const { el, session } = state;
+  const { el } = state;
   state.editing = user;
-  const isMe = user?.email === session.email;
+  // 画面を開いたときに決めておく(「保存」をやり直しても、二重に登録しないため)
+  state.plainId = user && !user.email ? user.id : crypto.randomUUID();
+  const me = isMe(user);
   el.affiliation.value = user?.affiliation ?? '';
   el.name.value = user?.name ?? '';
   el.email.value = user?.email ?? '';
-  el.email.readOnly = isMe;
-  el.emailLabel.textContent = isMe ? 'メールアドレス（自分のものは変えられません）' : 'メールアドレス';
+  el.email.readOnly = me;
+  el.emailLabel.textContent = me ? 'メールアドレス（自分のものは変えられません）' : 'メールアドレス（任意）';
   el.admin.checked = user?.admin ?? false;
-  el.remove.hidden = !user || isMe;
+  el.remove.hidden = !user || me;
   showStep('form', user ? '利用者設定（変更）' : '利用者設定（追加）');
 }
 
 // 画面の値を読む。間違いがあれば知らせて、その欄に移り、null を返す
 function collectUser() {
-  const { el, users, editing } = state;
+  const { el, users, editing, plainId } = state;
+  const email = normalizeEmail(el.email.value);
   const user = {
+    id: email || plainId,
     affiliation: el.affiliation.value.trim(),
     name: el.name.value.trim(),
-    email: normalizeEmail(el.email.value),
+    email,
     admin: el.admin.checked
   };
   const stop = (input, text) => {
@@ -184,8 +198,8 @@ function collectUser() {
   };
   if (!user.name) return stop(el.name, '名前を入れてください');
   // 「/」はサーバーの保存先の名前に使えない
-  if (!/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(user.email)) return stop(el.email, 'メールアドレスを正しく入れてください');
-  if (users.some((u) => u !== editing && u.email === user.email)) return stop(el.email, '同じメールアドレスの利用者がいます');
+  if (email && !/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(email)) return stop(el.email, 'メールアドレスを正しく入れてください（空でもかまいません）');
+  if (users.some((u) => u !== editing && u.id === user.id)) return stop(el.email, '同じメールアドレスの利用者がいます');
   return user;
 }
 
@@ -194,16 +208,23 @@ async function save() {
   const user = collectUser();
   if (!user) return;
   // ログインも、保存した倒木報告・報告書の持ち主も、メールアドレスで見分けている
-  if (editing && editing.email !== user.email
-    && !window.confirm(`メールアドレスを ${user.email} に変えますか。\n${user.name} は、新しいメールアドレスで「初めての方」からパスワードを決め直す必要があります。前のメールアドレスで保存した倒木報告と報告書は、直す・消すことができなくなります。`)) return;
-  const ok = await runBusy('保存しています。', '保存できませんでした', () => saveUser(user, editing?.email ?? '', session.email));
+  if (USE_LOGIN && editing?.email && editing.email !== user.email) {
+    const what = user.email
+      ? `メールアドレスを ${user.email} に変えますか。\n${user.name} は、新しいメールアドレスで「初めての方」からパスワードを決め直す必要があります。`
+      : `メールアドレスを消しますか。\n${user.name} は、ログインできなくなります。`;
+    if (!window.confirm(`${what}前のメールアドレスで保存した倒木報告と報告書は、直す・消すことができなくなります。`)) return;
+  }
+  const ok = await runBusy('保存しています。', '保存できませんでした', () => saveUser(user, editing?.id ?? '', session.email));
   if (ok) await reloadList('利用者を保存しました');
 }
 
 async function remove() {
   const { editing } = state;
-  if (!window.confirm(`${editing.name || editing.email} を利用者から削除しますか。\n削除した人は、倒木報告を保存したり見たりできなくなります。`)) return;
-  const ok = await runBusy('削除しています。', '削除できませんでした', () => deleteUser(editing.email));
+  const effect = USE_LOGIN
+    ? '削除した人は、倒木報告を保存したり見たりできなくなります。'
+    : '報告者・記入者の候補に出なくなります。保存した倒木報告と報告書の名前は変わりません。';
+  if (!window.confirm(`${editing.name || editing.email} を利用者から削除しますか。\n${effect}`)) return;
+  const ok = await runBusy('削除しています。', '削除できませんでした', () => deleteUser(editing.id));
   if (ok) await reloadList('利用者を削除しました');
 }
 

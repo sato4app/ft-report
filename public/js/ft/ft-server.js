@@ -1,18 +1,20 @@
 // サーバー(Firebase)とのやり取り。仕様は docs/ft-funcspec-share.md、用意のしかたは docs/ft-firebase-setup.md。
-// - 倒木報告・報告書(報告書作成で保存したもの)・利用者の一覧・設定を Firestore に置き、登録された利用者だけで共有する。
+// - 倒木報告・報告書(報告書作成で保存したもの)・利用者の一覧・設定を Firestore に置いて共有する。
 //   だれが読み書きできるかは、Firestore のルール(docs/ft-firestore.rules)で決める(アプリの側では守れないため)。
-// - 利用者は Firebase Authentication のメールアドレスとパスワードでログインする(確認のメールで本人のものと確かめる)。
+// - ログインを使うとき(ft-firebase-config.js の USE_LOGIN)は、登録された利用者だけが読み書きできる。利用者は
+//   Firebase Authentication のメールアドレスとパスワードでログインする(確認のメールで本人のものと確かめる)。
+//   使わないときは、だれでも読み書きできる。createdBy・updatedBy(メールアドレス)は空になる。
 // - Firebase の部品(SDK)は、使うときに初めて読み込む。使わない人の起動は遅くならず、
 //   サーバーにつながらなくても、ほかの機能(地図・報告書作成など)は動く。
 // データの置き場所(項目の詳しい仕様は docs/ft-firebase-dbspec.md):
-//   ftUsers/{メールアドレス(小文字)}  { name, affiliation(所属), email, admin, updatedAt, updatedBy }
+//   ftUsers/{メールアドレス(小文字)か、無ければ乱数}  { name, affiliation(所属), email(空でもよい), admin, updatedAt, updatedBy }
 //   ftSettings/common                 { affiliations(利用者の所属の候補): [文字], updatedAt, updatedBy }
 //   ftReports/{id}                    { reportType, reporterName, reportDate, place, body, photos: [{ id, name, timeMs, lat, lng }], createdBy, createdAt, updatedAt(直したとき) }
 //   ftActivityReports/{id}            { 報告書作成の項目, treeReportId, photos: [{ id, name, timeMs, lat, lng, caption }], createdBy, createdAt, updatedAt }
 //   (どちらも)/photos/{写真の id}     { image(JPEG), createdBy }
 // 写真を Cloud Storage でなく Firestore に置くのは、Cloud Storage が有料のプランでしか使えないため。
 // Firestore の 1 件の上限(1 MiB)に収まるよう、大きい写真は縮めてから送る。
-import { FIREBASE_CONFIG } from './ft-firebase-config.js';
+import { FIREBASE_CONFIG, USE_LOGIN } from './ft-firebase-config.js';
 import { drawToJpeg, errorText } from '../common/utils.js';
 
 const SDK_URL = 'https://www.gstatic.com/firebasejs/13.5.1';
@@ -54,7 +56,9 @@ const ERROR_TEXTS = {
   'auth/user-disabled': 'このメールアドレスは使えなくなっています',
   'auth/operation-not-allowed': 'サーバーのログインの設定がまだできていません',
   'auth/configuration-not-found': 'サーバーのログインの設定がまだできていません',
-  'permission-denied': '許可されていない操作です。利用者として登録されているか確かめてください',
+  'permission-denied': USE_LOGIN
+    ? '許可されていない操作です。利用者として登録されているか確かめてください'
+    : '許可されていない操作です。サーバーのルールが、ログインなしで使えるものになっているか確かめてください',
   'resource-exhausted': 'サーバーの無料枠の上限に達しています',
   'auth/network-request-failed': '通信できません',
   'unavailable': '通信できません',
@@ -81,16 +85,17 @@ function withTimeout(promise, ms = TIMEOUT_MS) {
 let fbPromise = null;
 
 // Firebase の部品を読み込んでつなぐ(1 回だけ。失敗したら次に呼んだときにやり直す)。
-// 返す値: { A: 認証の部品, F: Firestore の部品, auth, db }
+// 返す値: { A: 認証の部品, F: Firestore の部品, auth, db }(A・auth は、ログインを使わないときは null)
 function connect() {
   if (!fbPromise) {
     fbPromise = (async () => {
-      const [{ initializeApp }, A, F] = await Promise.all([
+      const [{ initializeApp }, F, A] = await Promise.all([
         import(`${SDK_URL}/firebase-app.js`),
-        import(`${SDK_URL}/firebase-auth.js`),
-        import(`${SDK_URL}/firebase-firestore-lite.js`)
+        import(`${SDK_URL}/firebase-firestore-lite.js`),
+        USE_LOGIN ? import(`${SDK_URL}/firebase-auth.js`) : null
       ]);
       const app = initializeApp(FIREBASE_CONFIG);
+      if (!A) return { A, F, auth: null, db: F.getFirestore(app) };
       // ログインした状態は、この端末のこのブラウザに残す(ログアウトするまで)
       const auth = A.initializeAuth(app, { persistence: [A.indexedDBLocalPersistence, A.browserLocalPersistence] });
       auth.languageCode = 'ja';   // 確認のメール・パスワードを決め直すメールの言語
@@ -106,8 +111,9 @@ function connect() {
 //   { status: 'signedOut' }               … ログインしていない
 //   { status: 'unverified', email }       … 確認のメールのリンクをまだ押していない
 //   { status: 'notMember', email }        … 利用者設定に登録されていない
-//   { status: 'ok', email, name, admin }  … 使える
+//   { status: 'ok', email, name, admin }  … 使える(ログインを使わないときは、いつもこれ。だれか分からないので空)
 export async function getSession() {
+  if (!USE_LOGIN) return { status: 'ok', email: '', name: '', admin: false };
   const { A, F, auth, db } = await connect();
   await auth.authStateReady();
   const user = auth.currentUser;
@@ -167,7 +173,7 @@ export function normalizeEmail(email) {
   return String(email ?? '').trim().toLowerCase();
 }
 
-// 利用者の一覧(名前の順): [{ email, name, affiliation, admin }]
+// 利用者の一覧(名前の順): [{ id, email, name, affiliation, admin }]
 export async function listUsers() {
   const { F, db } = await connect();
   const snap = await withTimeout(F.getDocs(F.collection(db, USERS)));
@@ -175,24 +181,28 @@ export async function listUsers() {
     .map((d) => {
       const data = d.data();
       // 所属は後から足した項目(2026-12-25)なので、無い利用者もいる
-      return { email: d.id, name: String(data.name ?? ''), affiliation: String(data.affiliation ?? ''), admin: data.admin === true };
+      return {
+        id: d.id, email: d.id.includes('@') ? d.id : '', name: String(data.name ?? ''),
+        affiliation: String(data.affiliation ?? ''), admin: data.admin === true
+      };
     })
-    .sort((a, b) => a.name.localeCompare(b.name, 'ja') || a.email.localeCompare(b.email));
+    .sort((a, b) => a.name.localeCompare(b.name, 'ja') || a.id.localeCompare(b.id));
 }
 
-// 利用者を 1 人足す・書き換える。oldEmail は書き換える前のメールアドレス(足すときは空)。
-// メールアドレスが保存先の名前なので、変えるときは前のものを消す(両方できるか、両方できないか)
-export async function saveUser({ email, name, affiliation, admin }, oldEmail, updatedBy) {
+// 利用者を 1 人足す・書き換える。oldId は書き換える前の id(足すときは空)。
+// id(保存先の名前)は、メールアドレスがあればメールアドレス(ルールが、ログインした人を登録済みか調べるのに使う)、
+// 無ければ呼ぶ側で決めた、「@」の入らない文字。id が変わるときは前のものを消す(両方できるか、両方できないか)
+export async function saveUser({ id, email, name, affiliation, admin }, oldId, updatedBy) {
   const { F, db } = await connect();
   const batch = F.writeBatch(db);
-  if (oldEmail && oldEmail !== email) batch.delete(F.doc(db, USERS, oldEmail));
-  batch.set(F.doc(db, USERS, email), { name, affiliation, email, admin, updatedAt: F.serverTimestamp(), updatedBy });
+  if (oldId && oldId !== id) batch.delete(F.doc(db, USERS, oldId));
+  batch.set(F.doc(db, USERS, id), { name, affiliation, email, admin, updatedAt: F.serverTimestamp(), updatedBy });
   await withTimeout(batch.commit());
 }
 
-export async function deleteUser(email) {
+export async function deleteUser(id) {
   const { F, db } = await connect();
-  await withTimeout(F.deleteDoc(F.doc(db, USERS, email)));
+  await withTimeout(F.deleteDoc(F.doc(db, USERS, id)));
 }
 
 // ===== 設定(全員で共通のもの。項目設定は端末ごとで、サーバーに置かない) =====
@@ -249,7 +259,7 @@ function changedError(collectionName) {
 // 本体と写真の画像を送る・直す。
 // - 新しい写真を先に送り、報告の本体を最後に書く(途中で失敗しても、写真の欠けた報告が一覧に出ないようにするため)。
 // - 直すときは、外した写真の画像も消す。本体の書き換えと同時に行う(片方だけになるのを防ぐため)。
-// - 直す・消すことができるのは、保存した本人だけ(docs/ft-firestore.rules)。
+// - 直す・消すことができるのは、保存した本人だけ(docs/ft-firestore.rules。ログインを使わないときは、だれでも)。
 // fields:   本体に書く項目(写真の一覧 photos は、写真の見出しなども含めて、呼ぶ側で作る)
 // photos:   写真(新しい写真には画像 blob が要る)
 // createFields: 最初に書くときだけ足す項目
@@ -373,7 +383,7 @@ export function loadReportPhotos(report, onProgress) {
 }
 
 // ===== 報告書(報告書作成で「保存」したもの。2026-12-25 利用者の指示) =====
-// 見るのは登録された利用者の全員、直す・消すのは作った本人だけ(docs/ft-firestore.rules)。
+// 見るのは登録された利用者の全員、直す・消すのは作った本人だけ(docs/ft-firestore.rules。ログインを使わないときは、どちらもだれでも)。
 // 写真は、もとの倒木報告とは別に、同じ大きさのまま報告書の側にも持つ(倒木報告が直されても消されても、報告書は変わらない)。
 
 // 文字の項目(名前は項目設定の項目の key と同じ。写真の見出しは photos の中の caption)

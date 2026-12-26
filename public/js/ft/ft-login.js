@@ -1,6 +1,7 @@
 // ログインの画面(仕様 docs/ft-funcspec-share.md の 5)。
 // 倒木報告・利用者設定を開くときと、報告書作成で倒木報告を使うときに、requireLogin() を呼ぶ。
 // ログイン済みで利用者に登録されていれば、画面を出さずにそのまま進む。
+// ログインを使わない間(ft-firebase-config.js の USE_LOGIN)は、いつも画面を出さずに進む(だれか分からないので、名前などは空)。
 // 画面は今の状態(getSession の status)で変わる:
 //   signedOut … メールアドレスとパスワード(ログイン / 初めての方)
 //   unverified … 確認のメールのリンクを押してもらう
@@ -9,6 +10,7 @@ import { blurActiveElement } from '../common/ui.js';
 import { showToast } from '../common/messages.js';
 import { escapeHtml } from '../common/utils.js';
 import { createFtModal, openBusy } from './ft-ui.js';
+import { USE_LOGIN } from './ft-firebase-config.js';
 import {
   isServerReady, serverErrorText, getSession, signIn, signUp, resendVerification, sendPasswordReset, signOutServer
 } from './ft-server.js';
@@ -22,6 +24,7 @@ export async function requireLogin() {
     showToast('サーバー（Firebase）の準備がまだできていないため、使えません', { durationSec: 5 });
     return null;
   }
+  if (!USE_LOGIN) return getSession();
   connecting = true;
   const busy = openBusy('サーバーにつないでいます。');
   let session = null;

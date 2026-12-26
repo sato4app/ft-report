@@ -6,6 +6,7 @@
 // ② の「保存」で、入力した内容と写真をサーバーに保存する(2026-12-25 利用者の指示。ログインが要る。データの仕様は docs/ft-firebase-dbspec.md)。
 // 保存した報告書は、始めの画面の「保存した報告書」から ② の画面で開く。作った本人は直す・消すことができ、
 // ほかの利用者は見る・PDF を出すことだけができる(欄は書き換えられない)。
+// ログインを使わない間(ft-firebase-config.js の USE_LOGIN)は、ログインなしで保存でき、だれでも直す・消すことができる。
 // 報告の種類(発見報告・処理報告・処理未完了)は、入力の画面のラジオボタンで選ぶ(2026-12-25 利用者の指示)。
 // 違うのは、報告書の表の「報告の種類」の行に出す名前だけ。
 // - 画面(モーダル)はここで作る(index.html は書き換えない)。開くたびに作り、閉じたら取り除く。
@@ -14,6 +15,7 @@
 //   入力しない項目は入力の画面に出さず、報告書では空欄にする。
 //   タイトル(1 行目・2 行目)は項目設定の固定値で、入力の画面には出さない。
 //   新しく作るときの記入者には、ログインしている人の名前を入れておく(直せる。2026-12-25 利用者の指示)。
+//   ログインを使わない間は空で、登録された利用者の名前を候補から選ぶ。
 // - 出力したあとも入力の画面は開いたまま(直してもう一度出力できる)。
 // - 写真は変えない・消さない。
 // - 「天気・気温を調べる」で、最初の写真の撮影時刻の箕面大滝付近の天気・気温を Open-Meteo から取って入れる(ft-weather.js)。
@@ -31,10 +33,11 @@ import {
 } from './ft-report-data.js';
 import { FT_MAP_WARN_ZOOM } from './ft-report-map.js';
 import { estimateReportMapZoom, buildReportPdf } from './ft-report-layout.js';
-import { reportTypeFieldHtml, openBusy } from './ft-ui.js';
+import { reportTypeFieldHtml, openBusy, fillUserNames } from './ft-ui.js';
 import { REPORT_ITEMS, hasDefault, hasCandidates, loadItemSettings } from './ft-report-items.js';
 import { fetchMinohWeather, WEATHER_SOURCE } from './ft-weather.js';
 import { requireLogin } from './ft-login.js';
+import { USE_LOGIN } from './ft-firebase-config.js';
 import {
   isServerReady, serverErrorText, getSession, newReportId, saveActivityReport, deleteActivityReport
 } from './ft-server.js';
@@ -54,7 +57,7 @@ let state = null;
 // 開けたら true、開けなかったら(写真が無いなど)false を返す
 export function openReportScreen({ treeReport = null, saved = null, me = '', userName = '' } = {}) {
   if (state) return false;
-  const readOnly = Boolean(saved) && saved.createdBy !== me;
+  const readOnly = USE_LOGIN && Boolean(saved) && saved.createdBy !== me;
   let source;
   // 保存した報告書を直すときは、この端末の写真も足せる
   if (saved) source = reportPhotoSource(saved.photos, !readOnly);
@@ -100,7 +103,9 @@ export function openReportScreen({ treeReport = null, saved = null, me = '', use
   buildDom();
   if (saved) applySaved(saved);
   else if (userName) fillWriter(userName);
-  else lookupWriter();
+  else if (USE_LOGIN) lookupWriter();
+  // ログインを使わない間は、だれが使っているか分からず名前を入れられないので、候補から選べるようにする
+  if (!USE_LOGIN && isServerReady()) fillUserNames(state.el.writerList);
   renderDocState();
   renderPhotoGrid();
   if (saved) {
@@ -233,7 +238,8 @@ function buildDom() {
           <p class="ft-weather-note" data-ft-weather-note></p>
           <div class="ft-field" data-ft-item="writer">
             <label for="ftfWriter">記入者</label>
-            <input type="text" id="ftfWriter" autocomplete="off" />
+            <input type="text" id="ftfWriter" autocomplete="off" list="ftfWriterList" />
+            <datalist id="ftfWriterList"></datalist>
           </div>
           <div class="ft-field" data-ft-item="place">
             <label for="ftfPlace">場所</label>
@@ -358,6 +364,7 @@ function buildDom() {
     weather: q('#ftfWeather'),
     temperature: q('#ftfTemperature'),
     writer: q('#ftfWriter'),
+    writerList: q('#ftfWriterList'),
     subject: q('#ftfSubject'),
     place: q('#ftfPlace'),
     reportTo: q('#ftfReportTo'),
@@ -462,7 +469,7 @@ function renderDocState() {
     el.docNote.textContent = '保存した報告書です。直した後に「保存」を押すと、サーバーの報告書が書き換わります。';
   } else {
     el.docNote.textContent = isServerReady()
-      ? '「保存」を押すと、写真と撮影地点を含めてサーバーに保存され、登録された利用者が見られるようになります。保存しなくても、PDF を出力できます。'
+      ? `「保存」を押すと、写真と撮影地点を含めてサーバーに保存され、${USE_LOGIN ? '登録された利用者が' : 'このアプリを開いた人なら、だれでも'}見られるようになります。保存しなくても、PDF を出力できます。`
       : 'サーバー（Firebase）の準備がまだできていないため、保存はできません。PDF は出力できます。';
   }
   el.store.hidden = doc.readOnly;

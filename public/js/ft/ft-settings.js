@@ -31,7 +31,7 @@ export async function openSettings() {
     onClose: closeSettings,
     bodyHtml: `
       <div class="modal-body">
-        <p class="modal-note ft-items-note">「利用者設定」の所属の欄で選べる候補を決めます。登録された利用者の全員で同じものを使います。候補を変えても、登録済みの利用者の所属は変わりません。</p>
+        <p class="modal-note ft-items-note">「利用者設定」の所属の欄で選べる候補を決めます。全員で同じものを使います。候補を変えても、登録済みの利用者の所属は変わりません。</p>
         <div class="ft-form">
           <div class="ft-field">
             <label for="ftSettingsAffiliations">利用者の所属の候補（1 行に 1 つ）</label>

@@ -5,7 +5,7 @@ import { blurActiveElement } from '../common/ui.js';
 import { showToast } from '../common/messages.js';
 import { escapeHtml } from '../common/utils.js';
 import { REPORT_TYPES, reportTypeLabel, formatPhotoDateTime } from './ft-report-data.js';
-import { serverErrorText } from './ft-server.js';
+import { listUsers, serverErrorText } from './ft-server.js';
 
 // モーダルを作る。bodyHtml は見出しの下に置く中身(値を入れるときは、呼ぶ側で escapeHtml を通す)。
 // 「×」と、中身の data-ft-close の付いたボタンで onClose を呼ぶ。
@@ -70,6 +70,20 @@ export async function runBusy(text, what, task) {
   }
 }
 
+// 報告者・記入者の候補(datalist)に、登録された利用者の名前を出す。同じ名前は 1 回だけ。
+// サーバーから読めなければ、候補を出さないだけ
+export async function fillUserNames(datalist) {
+  try {
+    for (const name of new Set((await listUsers()).map((u) => u.name).filter(Boolean))) {
+      const opt = document.createElement('option');
+      opt.value = name;
+      datalist.append(opt);
+    }
+  } catch (err) {
+    console.warn('[ft] 利用者の名前を読めませんでした:', err);
+  }
+}
+
 // 報告の種類(発見報告・処理報告・処理未完了)を選ぶラジオボタン。倒木報告と報告の画面で共通。name はラジオボタンの組の名前
 export function reportTypeFieldHtml(name) {
   return `<fieldset class="ft-choice" data-ft-item="reportType">
@@ -98,7 +112,8 @@ export function reportCardsHtml(reports) {
 }
 
 // 保存した報告書の一覧の 1 件ずつの枠(案件番号・対象案件・写真の枚数、報告の種類・自分の印・場所、保存した日時・記入者)。
-// me: ログインしている人のメールアドレス(自分が作ったものに「自分」の印を付ける)。data-ft-activity に id が入る
+// me: ログインしている人のメールアドレス(自分が作ったものに「自分」の印を付ける。ログインを使わないときは空で、印は出ない)。
+// data-ft-activity に id が入る
 export function activityCardsHtml(reports, me) {
   return reports.map((r) => `
     <button type="button" class="ft-report-card" data-ft-activity="${escapeHtml(r.id)}">
@@ -106,7 +121,7 @@ export function activityCardsHtml(reports, me) {
         <span>${escapeHtml([r.caseId, r.subject].filter(Boolean).join('　') || '（案件番号・対象案件なし）')}</span>
         <span>写真 ${r.photos.length} 枚</span>
       </span>
-      <span class="ft-report-card-place">${typeBadgeHtml(r.reportType)}${r.createdBy === me ? '<span class="ft-report-card-type">自分</span>' : ''}${escapeHtml(r.place)}</span>
+      <span class="ft-report-card-place">${typeBadgeHtml(r.reportType)}${me && r.createdBy === me ? '<span class="ft-report-card-type">自分</span>' : ''}${escapeHtml(r.place)}</span>
       <span class="ft-report-card-body">${escapeHtml(formatPhotoDateTime(r.updatedMs))} 保存　${escapeHtml(r.writer ? `記入者 ${r.writer}` : '（記入者なし）')}</span>
     </button>`).join('');
 }

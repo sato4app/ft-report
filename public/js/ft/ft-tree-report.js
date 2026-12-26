@@ -2,11 +2,13 @@
 // 報告の種類・報告者・報告日・場所・写真・報告内容を入れて「保存」を押すと、サーバー(ft-server.js)に保存され、
 // 登録された利用者が「報告書作成」(ft-report-start.js)で使える。
 // 自分が保存した倒木報告は、「保存した報告」のタブの一覧から選んで、直す・消すことができる。
-// - 使うにはログインが要る(ft-login.js)。
+// - 使うにはログインが要る(ft-login.js)。ログインを使わない間(ft-firebase-config.js の USE_LOGIN)は、
+//   だれでも使え、だれが保存したものでも直す・消すことができる。
 // - サーバーの接続先がまだ空の間(ft-firebase-config.js)は、ログインなしで入力の画面だけを開く。
 //   項目を画面で見て決めるためで、保存はできず、タブは出ない。
 // - 入力する項目・初期値・候補は、項目設定(ft-item-settings.js)の「倒木報告」に従う。
-//   報告者には、ログインしている人の名前を入れておく(直せる。2026-12-25 利用者の指示)。
+//   報告者には、ログインしている人の名前を入れておく(直せる。2026-12-25 利用者の指示)。ログインを使わない間は空で、
+//   登録された利用者の名前を候補から選ぶ。
 // - 写真はアプリの中の写真から選ぶ(選んだ順に番号が付く)。端末の写真は変えない・消さない。
 //   直すときは、倒木報告に入っている写真(端末からもう消したものも含む)が先に並ぶ。
 // - 保存できなかったときは、入れた内容を残したまま画面に戻る(もう一度押せる)。閉じると消える。
@@ -19,12 +21,14 @@ import { escapeHtml } from '../common/utils.js';
 import {
   FT_REPORT_MAX_PHOTOS, circledNumber, formatPhotoDateTime, todayInputDate, loadMapFeatures, nearestPointInfo
 } from './ft-report-data.js';
-import { createFtModal, openBusy, reportCardsHtml, reportTypeFieldHtml } from './ft-ui.js';
+import { createFtModal, openBusy, reportCardsHtml, reportTypeFieldHtml, fillUserNames } from './ft-ui.js';
 import { createPhotoPicker } from './ft-photo-picker.js';
 import { requireLogin } from './ft-login.js';
 import { loadItemSettings } from './ft-report-items.js';
+import { USE_LOGIN } from './ft-firebase-config.js';
 import {
-  isServerReady, newReportId, saveReport, deleteReport, listMyReports, loadReportPhotos, listUsers, serverErrorText
+  isServerReady, newReportId, saveReport, deleteReport, listReports, listMyReports, loadReportPhotos, serverErrorText,
+  REPORT_LIST_LIMIT
 } from './ft-server.js';
 
 // 開いている間の状態(閉じたら null)
@@ -42,7 +46,7 @@ export async function openTreeReport() {
   buildDom();
   setDraft(newDraft());
   showStep('form');
-  if (isServerReady()) fillReporterCandidates();
+  if (isServerReady()) fillUserNames(state.el.reporterList);
 }
 
 function closeTreeReport() {
@@ -113,7 +117,7 @@ function setDraft(draft) {
   el.note.textContent = editing
     ? '「保存」を押すと、サーバーの倒木報告が書き換わります。'
     : isServerReady()
-      ? '「保存」を押すと、写真と撮影地点を含めてサーバーに保存され、登録された利用者が見られるようになります。'
+      ? `「保存」を押すと、写真と撮影地点を含めてサーバーに保存され、${USE_LOGIN ? '登録された利用者が' : 'このアプリを開いた人なら、だれでも'}見られるようになります。`
       : 'サーバー（Firebase）の準備がまだできていないため、保存はできません。入力の画面を確かめるためだけに使えます。閉じると、入れた内容は消えます。';
   el.closeBtn.hidden = Boolean(editing);
   el.backBtn.hidden = !editing;
@@ -200,7 +204,7 @@ function buildDom() {
       </div>
       <div class="modal-body" data-step="list" hidden>
         ${tabsHtml('list')}
-        <p class="modal-subtitle">修正・削除する倒木報告を押してください。自分（${escapeHtml(state.session.email)}）が保存したものだけが出ます。</p>
+        <p class="modal-subtitle">修正・削除する倒木報告を押してください。${USE_LOGIN ? `自分（${escapeHtml(state.session.email)}）が保存したものだけが出ます。` : ''}</p>
         <div class="ft-start-list" data-ft-sent></div>
       </div>`
   });
@@ -253,20 +257,6 @@ function showStep(step) {
   for (const body of state.el.modal.querySelectorAll('[data-step]')) {
     body.hidden = body.dataset.step !== step;
     if (!body.hidden) body.scrollTop = 0;
-  }
-}
-
-// 報告者の候補に、登録された利用者の名前を出す(読めなければ候補を出さないだけ)
-async function fillReporterCandidates() {
-  const { el } = state;
-  try {
-    for (const name of new Set((await listUsers()).map((u) => u.name).filter(Boolean))) {
-      const opt = document.createElement('option');
-      opt.value = name;
-      el.reporterList.append(opt);
-    }
-  } catch (err) {
-    console.warn('[ft] 利用者の名前を読めませんでした:', err);
   }
 }
 
@@ -391,12 +381,15 @@ async function openSentList() {
   showStep('list');
   el.sent.innerHTML = '<p class="ft-start-note">保存した倒木報告を読み込んでいます…</p>';
   try {
-    const reports = await listMyReports(session.email);
+    const reports = await (USE_LOGIN ? listMyReports(session.email) : listReports());
     if (state?.el !== el) return;
     state.sent = reports;
     el.sent.innerHTML = reports.length > 0
       ? reportCardsHtml(reports)
       : '<p class="ft-start-note">保存した倒木報告はありません。</p>';
+    if (!USE_LOGIN && reports.length >= REPORT_LIST_LIMIT) {
+      el.sent.insertAdjacentHTML('beforeend', `<p class="ft-start-note">新しい ${REPORT_LIST_LIMIT} 件だけを出しています。</p>`);
+    }
   } catch (err) {
     console.warn('[ft] 保存した倒木報告を読み込めませんでした:', err);
     if (state?.el !== el) return;

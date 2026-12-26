@@ -4,13 +4,15 @@
 // - 倒木報告を選ぶと、その写真・報告の種類・場所・報告内容が入った状態から始まる。
 // - この端末の写真から作るときは、ログインもサーバーも要らない。
 // 「保存した報告書」のタブには、報告の画面の「保存」でサーバーに保存した報告書が並ぶ(2026-12-25)。
-// 作った本人は直す・消すことができ、ほかの利用者は見る・PDF を出すことができる。
+// 作った本人は直す・消すことができ、ほかの利用者は見る・PDF を出すことができる
+// (ログインを使わない間は、だれでも直す・消すことができる。→ ft-firebase-config.js の USE_LOGIN)。
 import { blurActiveElement } from '../common/ui.js';
 import { showToast } from '../common/messages.js';
 import { escapeHtml } from '../common/utils.js';
 import { createFtModal, openBusy, reportCardsHtml, activityCardsHtml } from './ft-ui.js';
 import { openReportScreen } from './ft-report-screen.js';
 import { requireLogin } from './ft-login.js';
+import { USE_LOGIN } from './ft-firebase-config.js';
 import {
   isServerReady, serverErrorText, getSession, listReports, loadReportPhotos, REPORT_LIST_LIMIT,
   listActivityReports, loadActivityReport, ACTIVITY_LIST_LIMIT
@@ -64,7 +66,9 @@ function buildDom() {
           </div>
         </div>
         <div data-ft-panel="saved" hidden>
-          <p class="modal-subtitle">開く報告書を押してください。「自分」の印の付いたものは、修正・削除できます。ほかの人のものは、見ることと PDF の出力ができます。</p>
+          <p class="modal-subtitle">${USE_LOGIN
+            ? '開く報告書を押してください。「自分」の印の付いたものは、修正・削除できます。ほかの人のものは、見ることと PDF の出力ができます。'
+            : '開く報告書を押してください。修正・削除と、PDF の出力ができます。'}</p>
           <div class="ft-start-list" data-ft-list="saved"></div>
         </div>
       </div>`
