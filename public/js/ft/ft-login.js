@@ -61,23 +61,23 @@ async function checkSession() {
 }
 
 // ===== 名前でのログイン =====
+// ログインしているときに、名前を空のまま、または登録の無い名前で押すと、ログインしていない状態に戻す(2026-12-30 利用者の指示)。
+// 空のときは閉じ、登録の無い名前のときは、入れ直せるように画面に残る。
+// 圏外などで登録を確かめられなかったときは、今の人のまま
 function openNameLogin() {
-  const user = getLoginUser();
   const modal = createFtModal({
     id: 'ftLoginModal',
     title: 'ログイン',
     onClose: close,
     bodyHtml: `
       <div class="modal-body">
-        <p class="modal-subtitle">${user
-          ? `${escapeHtml(user.name)}${user.admin ? '（管理者）' : ''} でログインしています。別の利用者に変えるときは、その人の名前を入れてください。`
-          : '利用者設定に登録された名前を入れてください。'}</p>
+        <p class="modal-subtitle" data-ft-login-note></p>
         <form class="ft-form" data-ft-login-form>
           <div class="ft-field">
             <label for="ftLoginName">名前</label>
             <input type="text" id="ftLoginName" maxlength="100" autocomplete="off" autocapitalize="none" />
           </div>
-          <button type="submit" class="btn btn-primary">${user ? '利用者を変更' : 'ログイン'}</button>
+          <button type="submit" class="btn btn-primary"></button>
         </form>
         <div data-ft-same hidden>
           <p class="modal-note ft-items-note">同じ名前の利用者がいます。自分の行を押してください。</p>
@@ -91,7 +91,17 @@ function openNameLogin() {
   const input = modal.querySelector('#ftLoginName');
   const same = modal.querySelector('[data-ft-same]');
   let found = [];
-  if (!user) input.focus();
+  renderUser();
+  if (!getLoginUser()) input.focus();
+
+  // 今ログインしている人に合わせて、説明とボタンの名前を変える
+  function renderUser() {
+    const user = getLoginUser();
+    modal.querySelector('[data-ft-login-note]').textContent = user
+      ? `${user.name}${user.admin ? '（管理者）' : ''} でログインしています。別の利用者に変えるときは、その人の名前を入れてください。空のままか、登録の無い名前で押すと、ログアウトします。`
+      : '利用者設定に登録された名前を入れてください。';
+    modal.querySelector('[type="submit"]').textContent = user ? '利用者を変更' : 'ログイン';
+  }
 
   function close() {
     blurActiveElement();
@@ -107,7 +117,14 @@ function openNameLogin() {
   modal.querySelector('[data-ft-login-form]').addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = input.value.trim();
+    const before = getLoginUser();
     same.hidden = true;
+    if (!name && before) {
+      setLoginUser(null);
+      close();
+      showToast('ログアウトしました');
+      return;
+    }
     if (!name) {
       showToast('名前を入れてください');
       input.focus();
@@ -120,7 +137,11 @@ function openNameLogin() {
     if (found.length === 1) {
       loginAs(found[0]);
     } else if (found.length === 0) {
-      showToast(`${name} は、利用者として登録されていません`, { durationSec: 5 });
+      setLoginUser(null);
+      renderUser();
+      showToast(before
+        ? `${name} は、利用者として登録されていないため、ログアウトしました`
+        : `${name} は、利用者として登録されていません`, { durationSec: 5 });
     } else {
       same.querySelector('[data-ft-users]').innerHTML = userListHtml(found);
       same.hidden = false;
