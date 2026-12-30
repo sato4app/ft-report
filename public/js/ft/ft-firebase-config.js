@@ -4,7 +4,7 @@
 //   (docs/ft-firestore.rules)。ログインを使わない間(下の USE_LOGIN)は、守るものが無い。
 //   サービスアカウントの鍵(秘密鍵の JSON)は、絶対にここへ書かない。
 // - 空のままなら、だれもログインできないので、使えるのは倒木報告(入力の画面が開くだけで、保存できない)と
-//   項目設定だけになる。
+//   項目設定の倒木報告の分だけになる。
 export const FIREBASE_CONFIG = {
   apiKey: 'AIzaSyD1BTSGocV_rZS-3ei2CDwJBGXe0obxYOg',
   authDomain: 'ft-report.firebaseapp.com',

@@ -14,15 +14,15 @@ import { openLoginScreen } from './ft-login.js';
 import { getLoginUser, watchLoginUser, refreshLoginUser } from './ft-server.js';
 
 // 起動時画面に足す、倒木報告のボタン(上から順に並べる)。open は押したときに開く画面、
-// adminOnly は、管理者としてログインしているときだけ使えるもの(2026-12-30 利用者の指示)。
+// needs は使える人(2026-12-30 利用者の指示)。login はログインしている人、admin は管理者としてログインしている人、無ければだれでも。
 // 2026-12-22 に「発見報告・処理報告・設定」から「倒木報告・報告書作成・項目設定・管理者設定」に変え、
 // 2026-12-25 に「管理者設定」を「利用者設定」に変えて「設定」を足し、2026-12-30 に「ログイン」を足して、
 // 「利用者設定」を「設定」の画面の中に移した(どれも利用者の指示)
 const FT_HOME_BUTTONS = [
   { id: 'ftBtnTree', label: '倒木報告', open: openTreeReport },                          // docs/ft-funcspec-share.md の 2
-  { id: 'ftBtnReport', label: '報告書作成', open: openReportStart, adminOnly: true },    // docs/ft-funcspec-share.md の 3
-  { id: 'ftBtnItems', label: '項目設定', open: openItemSettings },                       // docs/ft-funcspec-items.md
-  { id: 'ftBtnSettings', label: '設定', open: openSettings, adminOnly: true },           // docs/ft-funcspec-share.md の 4
+  { id: 'ftBtnReport', label: '報告書作成', open: openReportStart, needs: 'login' },     // docs/ft-funcspec-share.md の 3
+  { id: 'ftBtnItems', label: '項目設定', open: openItemSettings },                       // docs/ft-funcspec-items.md(ログインしていなければ、倒木報告の分だけ)
+  { id: 'ftBtnSettings', label: '設定', open: openSettings, needs: 'admin' },            // docs/ft-funcspec-share.md の 4
   { id: 'ftBtnLogin', label: 'ログイン', open: openLoginScreen }                         // docs/ft-funcspec-share.md の 5
 ];
 
@@ -34,14 +34,20 @@ export function initFt() {
   checkLoginUser();
 }
 
-// ログインしている人に合わせて、「ログイン」の名前と、管理者だけのボタンを使えるかどうかを変える
-function renderLoginState() {
+// 今ログインしている人(いなければ、ログインしていない人)が、そのボタンを使えるか
+function canUse(needs) {
   const user = getLoginUser();
-  for (const { id, adminOnly } of FT_HOME_BUTTONS) {
-    if (adminOnly) document.getElementById(id)?.setAttribute('aria-disabled', String(!user?.admin));
+  if (needs === 'admin') return Boolean(user?.admin);
+  return needs !== 'login' || Boolean(user);
+}
+
+// ログインしている人に合わせて、「ログイン」の名前と、使えるボタンを変える
+function renderLoginState() {
+  for (const { id, needs } of FT_HOME_BUTTONS) {
+    if (needs) document.getElementById(id)?.setAttribute('aria-disabled', String(!canUse(needs)));
   }
   const loginBtn = document.getElementById('ftBtnLogin');
-  if (loginBtn) loginBtn.textContent = user ? 'ログイン済' : 'ログイン';
+  if (loginBtn) loginBtn.textContent = getLoginUser() ? 'ログイン済' : 'ログイン';
 }
 
 // 前に開いたときからログインしている人の登録が、変わっていないかを確かめる(圏外などで確かめられなければ、そのまま使える)
@@ -66,15 +72,15 @@ function addHomeButtons() {
   nav.className = 'ft-home-menu';
   nav.setAttribute('aria-label', '倒木報告メニュー');
 
-  for (const { id, label, open, adminOnly } of FT_HOME_BUTTONS) {
+  for (const { id, label, open, needs } of FT_HOME_BUTTONS) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = id;
     btn.className = 'home-btn ft-home-btn';   // 見た目は既存のメニューのボタン(.home-btn)と同じ
     btn.textContent = label;
     btn.addEventListener('click', () => {
-      if (adminOnly && !getLoginUser()?.admin) {
-        showToast('管理者としてログインすると使えます');
+      if (!canUse(needs)) {
+        showToast(needs === 'admin' ? '管理者としてログインすると使えます' : 'ログインすると使えます');
         return;
       }
       // 既存のメニューのボタンと同じく、あわせてアプリと公開データの更新版を確認する

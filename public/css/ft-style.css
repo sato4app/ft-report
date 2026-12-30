@@ -111,7 +111,7 @@
   background: var(--ft-bright-hover);
 }
 
-/* 管理者としてログインしていないと使えないボタン(押すと、そのことを知らせる) */
+/* 今は使えないボタン(ログインするか、管理者としてログインすると使える。押すと、そのことを知らせる) */
 .ft-home-btn[aria-disabled="true"] {
   color: #6b7280;
   background: #e5e7eb;

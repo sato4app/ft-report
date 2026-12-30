@@ -3,7 +3,8 @@
 // 報告書作成のタイトルは固定値で、1 行目と 2 行目の値だけを決める(入力の画面には出さない)。
 // 案件番号・対象案件は、入力する・しないだけを決める(初期値・候補は無い)。
 // - 倒木報告と報告書作成はタブで切り替える。切り替えても、保存するまでの変更は両方とも残る。
-// - 「保存」で両方の設定を保存して閉じる。「キャンセル」「×」は保存せずに閉じる。
+// - ログインしていなければ、倒木報告の設定だけを出し、タブは出さない(2026-12-30 利用者の指示)。報告書作成の設定は変えない。
+// - 「保存」で、出している設定(両方か、倒木報告だけ)を保存して閉じる。「キャンセル」「×」は保存せずに閉じる。
 // - 画面(モーダル)はここで作る(index.html は書き換えない)。開くたびに作り、閉じたら取り除く。
 // - 背景(画面の外側)を押しても閉じない(変更をうっかり失わないため)。
 import { blurActiveElement } from '../common/ui.js';
@@ -14,15 +15,18 @@ import {
   loadItemSettings, saveItemSettings, defaultItemSettings
 } from './ft-report-items.js';
 import { splitTitleLines } from './ft-report-data.js';
+import { getLoginUser } from './ft-server.js';
 
 // 開いている間の状態(閉じたら null)
 let state = null;
 
 export function openItemSettings() {
   if (state) return;
+  // groups は、この画面に出す設定の組
+  const groups = getLoginUser() ? SETTING_GROUPS : SETTING_GROUPS.filter((g) => g.key === 'tree');
   const drafts = {};
-  for (const g of SETTING_GROUPS) drafts[g.key] = loadItemSettings(g.key);
-  state = { drafts, current: SETTING_GROUPS[0].key, el: null };
+  for (const g of groups) drafts[g.key] = loadItemSettings(g.key);
+  state = { groups, drafts, current: groups[0].key, el: null };
   buildDom();
   renderItems();
 }
@@ -41,25 +45,27 @@ function buildDom() {
   modal.setAttribute('role', 'dialog');
   modal.setAttribute('aria-modal', 'true');
   modal.setAttribute('aria-labelledby', 'ftItemsTitle');
-  const tabs = SETTING_GROUPS.map((g) =>
+  const { groups } = state;
+  const only = groups.length === 1 ? groups[0].label : '';   // 1 組だけのときは、その名前を見出しに出す
+  const tabs = groups.map((g) =>
     `<button type="button" class="ft-tab" role="tab" data-ft-group="${g.key}">${escapeHtml(g.label)}</button>`).join('');
   modal.innerHTML = `
     <div class="modal-backdrop"></div>
     <div class="modal-panel ft-found-panel" role="document">
       <header class="modal-header">
-        <h2 id="ftItemsTitle">項目設定</h2>
+        <h2 id="ftItemsTitle">項目設定${only && `（${escapeHtml(only)}）`}</h2>
         <button type="button" class="btn-icon" data-ft-cancel aria-label="閉じる">×</button>
       </header>
       <div class="modal-body" data-ft-body>
-        <div class="ft-tabs" role="tablist" aria-label="設定する画面">${tabs}</div>
-        <p class="modal-note ft-items-note">倒木報告と報告書作成の入力の画面に出す項目、最初から入る値（初期値）、入力欄で選べる候補を決めます。「入力する」を外した項目は入力の画面に出さず、空のままになります。設定はこの端末（このブラウザ）の中にだけ保存され、ほかの人やほかの端末には影響しません。</p>
+        <div class="ft-tabs" role="tablist" aria-label="設定する画面"${only && ' hidden'}>${tabs}</div>
+        <p class="modal-note ft-items-note">${escapeHtml(groups.map((g) => g.label).join('と'))}の入力の画面に出す項目、最初から入る値（初期値）、入力欄で選べる候補を決めます。「入力する」を外した項目は入力の画面に出さず、空のままになります。設定はこの端末（このブラウザ）の中にだけ保存され、ほかの人やほかの端末には影響しません。</p>
         <div class="ft-items" data-ft-items></div>
         <div class="button-group button-group-row">
           <button type="button" class="btn btn-primary" data-ft-save>保存</button>
           <button type="button" class="btn btn-neutral" data-ft-cancel>キャンセル</button>
         </div>
         <div class="button-group ft-items-reset">
-          <button type="button" class="btn btn-secondary" data-ft-reset>このタブの設定を初めの状態に戻す</button>
+          <button type="button" class="btn btn-secondary" data-ft-reset>${only ? 'この' : 'このタブの'}設定を初めの状態に戻す</button>
         </div>
       </div>
     </div>`;
@@ -173,7 +179,7 @@ function switchGroup(group) {
 }
 
 function resetCurrent() {
-  const { label } = SETTING_GROUPS.find((g) => g.key === state.current);
+  const { label } = state.groups.find((g) => g.key === state.current);
   if (!window.confirm(`${label}の項目の設定を、初めの状態（全部の項目を入力する。初期値と候補も初めのもの）に戻しますか。\n「保存」を押すまでは保存されません。`)) return;
   state.drafts[state.current] = defaultItemSettings(state.current);
   renderItems();
@@ -188,7 +194,7 @@ function save() {
     showToast('倒木報告の写真と報告内容は、どちらかを「入力する」にしてください', { durationSec: 5 });
     return;
   }
-  for (const g of SETTING_GROUPS) saveItemSettings(g.key, state.drafts[g.key]);
+  for (const g of state.groups) saveItemSettings(g.key, state.drafts[g.key]);
   closeItemSettings();
   showToast('項目の設定を保存しました');
 }
