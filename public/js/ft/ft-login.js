@@ -1,24 +1,44 @@
 // ログインの画面(仕様 docs/ft-funcspec-share.md の 5)。
-// 倒木報告・利用者設定を開くときと、報告書作成で倒木報告を使うときに、requireLogin() を呼ぶ。
-// ログイン済みで利用者に登録されていれば、画面を出さずにそのまま進む。
-// ログインを使わない間(ft-firebase-config.js の USE_LOGIN)は、いつも画面を出さずに進む(だれか分からないので、名前などは空)。
-// 画面は今の状態(getSession の status)で変わる:
+// - 起動時画面の「ログイン」(ログインした後は「ログイン済」)から、openLoginScreen() で開く(2026-12-30 利用者の指示)。
+//   ログインした後に開くと、別の利用者に変えることができる。
+// - 倒木報告・利用者設定を開くときと、報告書作成で倒木報告を使うときに、requireLogin() を呼ぶ。
+//   ログイン済みで利用者に登録されていれば、画面を出さずにそのまま進む。
+// メールアドレスでのログインを使わない間(ft-firebase-config.js の USE_LOGIN)は、利用者設定に登録された名前を入れるだけで
+// ログインする(openNameLogin。本人かどうかは確かめない)。requireLogin() は、ログインしていなくても画面を出さずに進む。
+// メールアドレスでのログインの画面は、今の状態(getSession の status)で変わる:
 //   signedOut … メールアドレスとパスワード(ログイン / 初めての方)
 //   unverified … 確認のメールのリンクを押してもらう
 //   notMember … 利用者に登録されていない
+//   ok … ログインしている(起動時画面から開いたときだけ)
 import { blurActiveElement } from '../common/ui.js';
 import { showToast } from '../common/messages.js';
 import { escapeHtml } from '../common/utils.js';
-import { createFtModal, openBusy } from './ft-ui.js';
+import { createFtModal, openBusy, runBusy, userListHtml } from './ft-ui.js';
 import { USE_LOGIN } from './ft-firebase-config.js';
 import {
-  isServerReady, serverErrorText, getSession, signIn, signUp, resendVerification, sendPasswordReset, signOutServer
+  isServerReady, serverErrorText, getSession, signIn, signUp, resendVerification, sendPasswordReset, signOutServer,
+  getLoginUser, setLoginUser, findUsersByName
 } from './ft-server.js';
 
 let connecting = false;   // 状態を調べている間(続けて押されても 1 回だけ)
 
 // 使える状態(status が 'ok')の利用者を返す。ログインをやめた・つながらないときは null
 export async function requireLogin() {
+  const session = await checkSession();
+  if (!session || session.status === 'ok') return session;
+  return openLogin(session);
+}
+
+// 起動時画面の「ログイン」「ログイン済」から開く
+export async function openLoginScreen() {
+  const session = await checkSession();
+  if (!session) return;
+  if (USE_LOGIN) openLogin(session);
+  else openNameLogin();
+}
+
+// 今のログインの状態を調べる。サーバーを使えないときは、知らせて null を返す
+async function checkSession() {
   if (connecting) return null;
   if (!isServerReady()) {
     showToast('サーバー（Firebase）の準備がまだできていないため、使えません', { durationSec: 5 });
@@ -37,10 +57,82 @@ export async function requireLogin() {
     busy.close();
     connecting = false;
   }
-  if (!session || session.status === 'ok') return session;
-  return openLogin(session);
+  return session;
 }
 
+// ===== 名前でのログイン =====
+function openNameLogin() {
+  const user = getLoginUser();
+  const modal = createFtModal({
+    id: 'ftLoginModal',
+    title: 'ログイン',
+    onClose: close,
+    bodyHtml: `
+      <div class="modal-body">
+        <p class="modal-subtitle">${user
+          ? `${escapeHtml(user.name)}${user.admin ? '（管理者）' : ''} でログインしています。別の利用者に変えるときは、その人の名前を入れてください。`
+          : '利用者設定に登録された名前を入れてください。'}</p>
+        <form class="ft-form" data-ft-login-form>
+          <div class="ft-field">
+            <label for="ftLoginName">名前</label>
+            <input type="text" id="ftLoginName" maxlength="100" autocomplete="off" autocapitalize="none" />
+          </div>
+          <button type="submit" class="btn btn-primary">${user ? '利用者を変更' : 'ログイン'}</button>
+        </form>
+        <div data-ft-same hidden>
+          <p class="modal-note ft-items-note">同じ名前の利用者がいます。自分の行を押してください。</p>
+          <div class="ft-user-list" data-ft-users></div>
+        </div>
+        <div class="button-group">
+          <button type="button" class="btn btn-neutral" data-ft-close>閉じる</button>
+        </div>
+      </div>`
+  });
+  const input = modal.querySelector('#ftLoginName');
+  const same = modal.querySelector('[data-ft-same]');
+  let found = [];
+  if (!user) input.focus();
+
+  function close() {
+    blurActiveElement();
+    modal.remove();
+  }
+
+  function loginAs(next) {
+    setLoginUser(next);
+    close();
+    showToast(`${next.name} でログインしました`);
+  }
+
+  modal.querySelector('[data-ft-login-form]').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const name = input.value.trim();
+    same.hidden = true;
+    if (!name) {
+      showToast('名前を入れてください');
+      input.focus();
+      return;
+    }
+    const ok = await runBusy('利用者を確かめています。', 'ログインできませんでした', async () => {
+      found = await findUsersByName(name);
+    });
+    if (!ok || !modal.isConnected) return;
+    if (found.length === 1) {
+      loginAs(found[0]);
+    } else if (found.length === 0) {
+      showToast(`${name} は、利用者として登録されていません`, { durationSec: 5 });
+    } else {
+      same.querySelector('[data-ft-users]').innerHTML = userListHtml(found);
+      same.hidden = false;
+    }
+  });
+  same.addEventListener('click', (e) => {
+    const row = e.target.closest('[data-ft-user]');
+    if (row) loginAs(found.find((u) => u.id === row.dataset.ftUser));
+  });
+}
+
+// ===== メールアドレスでのログイン =====
 function openLogin(firstSession) {
   return new Promise((resolve) => {
     let session = firstSession;
@@ -65,6 +157,7 @@ function openLogin(firstSession) {
     function render() {
       if (session.status === 'unverified') renderUnverified();
       else if (session.status === 'notMember') renderNotMember();
+      else if (session.status === 'ok') renderLoggedIn();
       else renderForm();
     }
 
@@ -163,6 +256,16 @@ function openLogin(firstSession) {
         await run('確かめています。', async () => {});
         if (modal.isConnected && session.status === 'notMember') showToast('まだ登録されていません');
       });
+      bindOther();
+    }
+
+    function renderLoggedIn() {
+      body.innerHTML = `
+        <p class="modal-subtitle">${escapeHtml(session.name)}（${escapeHtml(session.email)}）でログインしています。</p>
+        <div class="button-group">
+          <button type="button" class="btn btn-secondary" data-ft-other>別の利用者に変える</button>
+          <button type="button" class="btn btn-neutral" data-ft-close>閉じる</button>
+        </div>`;
       bindOther();
     }
 

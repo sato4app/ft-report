@@ -15,7 +15,7 @@
 //   入力しない項目は入力の画面に出さず、報告書では空欄にする。
 //   タイトル(1 行目・2 行目)は項目設定の固定値で、入力の画面には出さない。
 //   新しく作るときの記入者には、ログインしている人の名前を入れておく(直せる。2026-12-25 利用者の指示)。
-//   ログインを使わない間は空で、登録された利用者の名前を候補から選ぶ。
+//   ログインを使わない間(名前だけでログインする間)は、候補に登録された利用者の名前も出す。
 // - 出力したあとも入力の画面は開いたまま(直してもう一度出力できる)。
 // - 写真は変えない・消さない。
 // - 「天気・気温を調べる」で、最初の写真の撮影時刻の箕面大滝付近の天気・気温を Open-Meteo から取って入れる(ft-weather.js)。
@@ -104,7 +104,7 @@ export function openReportScreen({ treeReport = null, saved = null, me = '', use
   if (saved) applySaved(saved);
   else if (userName) fillWriter(userName);
   else if (USE_LOGIN) lookupWriter();
-  // ログインを使わない間は、だれが使っているか分からず名前を入れられないので、候補から選べるようにする
+  // ログインを使わない間は、ほかの人の名前にも変えやすいよう、候補を出す
   if (!USE_LOGIN && isServerReady()) fillUserNames(state.el.writerList);
   renderDocState();
   renderPhotoGrid();

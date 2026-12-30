@@ -1,4 +1,4 @@
-// ft-report の画面部品(モーダルの枠・操作を受け付けない表示・倒木報告と報告書の一覧)。
+// ft-report の画面部品(モーダルの枠・操作を受け付けない表示・倒木報告と報告書と利用者の一覧)。
 // 倒木報告・報告書作成の始めの画面・利用者設定・設定・ログインで共通に使う。
 // 画面はここで作って body に足す(index.html は書き換えない)。閉じるときに取り除く。
 import { blurActiveElement } from '../common/ui.js';
@@ -82,6 +82,17 @@ export async function fillUserNames(datalist) {
   } catch (err) {
     console.warn('[ft] 利用者の名前を読めませんでした:', err);
   }
+}
+
+// 利用者の一覧(所属・名前・管理者)。class が ft-user-list の要素に入れる。1 行が押せるボタンで、data-ft-user に id が入る
+export function userListHtml(users) {
+  return `<div class="ft-user-row ft-user-row-head" aria-hidden="true"><span>所属</span><span>名前</span><span>管理者</span></div>`
+    + users.map((u) => `
+    <button type="button" class="ft-user-row" data-ft-user="${escapeHtml(u.id)}">
+      <span>${escapeHtml(u.affiliation)}</span>
+      <span>${escapeHtml(u.name)}</span>
+      <span>${u.admin ? '<span role="img" aria-label="管理者">○</span>' : ''}</span>
+    </button>`).join('');
 }
 
 // 報告の種類(発見報告・処理報告・処理未完了)を選ぶラジオボタン。倒木報告と報告の画面で共通。name はラジオボタンの組の名前

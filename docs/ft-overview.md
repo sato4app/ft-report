@@ -19,7 +19,7 @@
   - ft-report で新しく作るファイルは、名前の頭に `ft-` を付ける（新しく作るフォルダは `ft`）。
   - ft-report の処理は `ft-` の新しいファイルに置き、minoh-hiking 由来のファイルは必要な行だけを書き換える。
   - minoh-hiking 由来の英語の文言・言語の設定、保存キー（`minoh-hiking.` で始まるもの）、IndexedDB の名前などは変えない。
-- 倒木報告・報告書・利用者の一覧（と所属の候補）は、サーバー（Firebase）に置いて、登録された利用者で共有する（2026-12-22。報告書は 2026-12-25 から。`docs/ft-funcspec-share.md`）。今はログインを使わず、だれでも読み書きできる（2026-12-26。同じ文書の 1.3）。その種のコードは ft-report にだけ置く。ft-report は外部への送信を行うが、minoh-hiking 由来の文言（よくある質問の「外部へ送信しない」など）は書き換えない（2026-12-22 利用者の指示）。
+- 倒木報告・報告書・利用者の一覧（と所属の候補）は、サーバー（Firebase）に置いて、登録された利用者で共有する（2026-12-22。報告書は 2026-12-25 から。`docs/ft-funcspec-share.md`）。今はメールアドレスでのログインを使わず、だれでも読み書きできる（2026-12-26。同じ文書の 1.3）。だれが使っているかは、名前を入れるだけのログインで見分け、報告書作成・利用者設定・設定は管理者だけが使えるようにしている（2026-12-30。同じ文書の 5.1）。その種のコードは ft-report にだけ置く。ft-report は外部への送信を行うが、minoh-hiking 由来の文言（よくある質問の「外部へ送信しない」など）は書き換えない（2026-12-22 利用者の指示）。
 
 ## 3. 公開データ
 
@@ -49,7 +49,7 @@ minoh-hiking と同じ 2 段階で配信する。
 | `public/icons/ft-startup-1024x1834.webp` | 起動時画面の画像（「箕面の森 倒木報告」の文字入り） |
 | `assets/ft-startup-20261126-v3.odg` | 起動時画面の画像の元データ（LibreOffice Draw）。`-v1`・`-v2` は前の版。公開しない（`public/` の外） |
 | `assets/ft-startup-1024x1835.png` | 起動時画面の画像の絵の部分。公開しない |
-| `public/js/ft/ft-main.js` | ft-report だけの処理の入口（`initFt()`）。起動時画面の倒木報告のボタン（倒木報告・報告書作成・項目設定・利用者設定・設定）を作る。 |
+| `public/js/ft/ft-main.js` | ft-report だけの処理の入口（`initFt()`）。起動時画面の倒木報告のボタン（倒木報告・報告書作成・項目設定・利用者設定・設定・ログイン）を作り、管理者だけが使えるものを出し分ける。 |
 | `public/js/ft/ft-report-screen.js` | 報告の画面（写真の選択・入力・保存・出力）。報告の種類（発見報告・処理報告・処理未完了）は、入力の画面で選ぶ |
 | `public/js/ft/ft-report-data.js` | 報告書の中身の組み立て（PDF・Excel で共通）と、地図データ（緊急ポイント・ルート）の読み込み |
 | `public/js/ft/ft-report-layout.js` | 報告書の様式の配置と PDF の作成 |
@@ -62,7 +62,7 @@ minoh-hiking と同じ 2 段階で配信する。
 | `public/js/ft/ft-report-start.js` | 報告書作成の始めの画面（もとにする倒木報告・写真を選ぶ。保存した報告書を開く） |
 | `public/js/ft/ft-admin-settings.js` | 利用者設定の画面（利用者の一覧と、1 人分の入力） |
 | `public/js/ft/ft-settings.js` | 設定の画面（利用者の所属の候補） |
-| `public/js/ft/ft-login.js` | ログインの画面（今は使わない） |
+| `public/js/ft/ft-login.js` | ログインの画面（名前でのログインと、今は使わないメールアドレスでのログイン） |
 | `public/js/ft/ft-server.js`・`ft-firebase-config.js` | サーバー（Firebase）とのやり取りと、接続先 |
 | `public/js/ft/ft-photo-picker.js`・`ft-ui.js` | 写真を選ぶ一覧と、モーダルの枠・処理中の表示（共通の部品） |
 | `public/css/ft-style.css` | ft-report だけのスタイル。style.css のテーマ色（緑）をオレンジに上書きする。起動時画面の倒木報告のボタンなど、ft-report で足す画面部品のスタイルもここに置く |
@@ -97,5 +97,5 @@ minoh-hiking と同じ 2 段階で配信する。
 - 利用者の限定をどこまで行うか（`docs/ft-funcspec-share.md` の 7）
 - ft-report 用の使い方・よくある質問（別に作る）
 - 報告書の Excel の出力（様式の元の Excel に値と写真を入れる形を検討する）
-- 倒木報告・利用者設定の今後（管理者フラグの使い道など。`docs/ft-funcspec-share.md` の 7）
+- 倒木報告・利用者設定の今後（管理者だけが使えることをサーバーの側でも守るかなど。`docs/ft-funcspec-share.md` の 7）
 - 本番（Vercel）の URL

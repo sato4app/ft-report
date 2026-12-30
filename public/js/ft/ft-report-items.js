@@ -37,17 +37,16 @@ const REPORT_TYPE_ITEM = {
 };
 const CONTACT_OPTIONS = [['', '未選択'], ['要', '要'], ['不要', '不要']];
 
-// 報告者・記入者の説明(ログインを使わない間は、名前を入れられないので、候補から選ぶ)
-const NO_LOGIN_NAME_NOTE = '入力の画面で、登録された利用者の名前を候補から選ぶか、直接入力します。';
+// 報告者・記入者の説明
+const NAME_NOTE = 'ログインしている人の名前が入ります（入力の画面で直せます）。';
+const NAME_LIST_NOTE = '候補には、登録された利用者の名前が出ます。';
 
 // 倒木報告の項目(2026-12-24 利用者の決定の 5 つと、報告の種類。画面は ft-tree-report.js)
 const TREE_ITEMS = [
   REPORT_TYPE_ITEM,
   // 報告者と、報告書作成の記入者には、ログインしている人の名前を入れる。初期値は決めない(2026-12-25 利用者の指示)
   { key: 'reporter', label: '報告者', kind: 'text', noDefault: true, noCandidates: true, maxLength: 100,
-    note: USE_LOGIN
-      ? 'ログインしている人の名前が入ります（入力の画面で直せます）。候補には、登録された利用者の名前が出ます。'
-      : NO_LOGIN_NAME_NOTE },
+    note: NAME_NOTE + NAME_LIST_NOTE },
   { key: 'date', label: '報告日', kind: 'auto', note: '今日の日付が入ります。' },
   { key: 'place', label: '場所', kind: 'text', maxLength: 200 },
   { key: 'photos', label: '写真', kind: 'auto', note: 'アプリの中の写真から選びます。写真と報告内容のどちらかは「入力する」にしてください。' },
@@ -76,9 +75,7 @@ export const REPORT_ITEMS = [
   { key: 'weather', label: '天気', kind: 'text', maxLength: 50, candidates: ['晴', '曇', '雨', '雪'] },
   { key: 'temperature', label: '気温（℃）', kind: 'number' },
   { key: 'writer', label: '記入者', kind: 'text', noDefault: true, noCandidates: true, maxLength: 100,   // 候補も決めない(2026-11-29 利用者の指示)
-    note: USE_LOGIN
-      ? 'ログインしている人の名前が入ります（入力の画面で直せます）。ログインしていないときは空です。'
-      : NO_LOGIN_NAME_NOTE },
+    note: NAME_NOTE + (USE_LOGIN ? '' : NAME_LIST_NOTE) },
   { key: 'place', label: '場所', kind: 'text', maxLength: 200 },
   { key: 'reportTo', label: '通報先', kind: 'text', maxLength: 200 },
   { key: 'reportMeans', label: '通報手段', kind: 'text', maxLength: 100, candidates: ['メール', '電話', 'LINE'] },

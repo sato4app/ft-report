@@ -4,6 +4,7 @@
 // - ログインを使うとき(ft-firebase-config.js の USE_LOGIN)は、登録された利用者だけが読み書きできる。利用者は
 //   Firebase Authentication のメールアドレスとパスワードでログインする(確認のメールで本人のものと確かめる)。
 //   使わないときは、だれでも読み書きできる。createdBy・updatedBy(メールアドレス)は空になる。
+//   その間の「ログイン」は、登録された利用者の名前を入れて、だれが使っているかを端末に覚えるだけ(サーバーは確かめない)。
 // - Firebase の部品(SDK)は、使うときに初めて読み込む。使わない人の起動は遅くならず、
 //   サーバーにつながらなくても、ほかの機能(地図・報告書作成など)は動く。
 // データの置き場所(項目の詳しい仕様は docs/ft-firebase-dbspec.md):
@@ -16,6 +17,7 @@
 // Firestore の 1 件の上限(1 MiB)に収まるよう、大きい写真は縮めてから送る。
 import { FIREBASE_CONFIG, USE_LOGIN } from './ft-firebase-config.js';
 import { drawToJpeg, errorText } from '../common/utils.js';
+import { readLocalJSON, writeLocalJSON } from '../common/storage.js';
 
 const SDK_URL = 'https://www.gstatic.com/firebasejs/13.5.1';
 const USERS = 'ftUsers';
@@ -106,14 +108,67 @@ function connect() {
   return withTimeout(fbPromise);
 }
 
+// ===== この端末でログインしている人(2026-12-30 利用者の指示) =====
+// { id(利用者の一覧の id), name, admin }。ログインしていなければ null。
+// 端末に覚えておき、次に開いたときは、サーバーにつながる前からログインしている扱いにする。
+// 起動時画面のボタン(ft-main.js)は、これを見て出し分ける
+const LOGIN_USER_KEY = 'ft-report.loginUser';
+let loginUser = readLocalJSON(LOGIN_USER_KEY);
+let onLoginUserChange = () => {};
+
+export function getLoginUser() {
+  return loginUser;
+}
+
+export function setLoginUser(user) {
+  loginUser = user && { id: user.id, name: user.name, admin: user.admin };
+  writeLocalJSON(LOGIN_USER_KEY, loginUser);
+  onLoginUserChange();
+}
+
+// ログインしている人が変わったときに呼ぶ処理を決める(1 つだけ)
+export function watchLoginUser(handler) {
+  onLoginUserChange = handler;
+}
+
+// 覚えている人の登録を、サーバーで確かめる(名前・管理者かどうかを今のものにし、登録が無ければログアウトする)
+export async function refreshLoginUser() {
+  const before = loginUser;
+  if (!before) return;
+  if (USE_LOGIN) {
+    await getSession();
+    return;
+  }
+  const users = await listUsers();
+  if (loginUser !== before) return;   // 確かめている間に、別の人に変えた
+  // メールアドレスを足す・変えると id が変わるので、id で見つからなければ名前で探す
+  const sameName = users.filter((u) => u.name === before.name);
+  setLoginUser(users.find((u) => u.id === before.id) ?? (sameName.length === 1 ? sameName[0] : null));
+}
+
+// 名前が同じ利用者(空白の有無、全角と半角、大文字と小文字の違いは見ない)
+export async function findUsersByName(name) {
+  const toKey = (text) => text.normalize('NFKC').replace(/\s+/g, '').toLowerCase();
+  return (await listUsers()).filter((u) => toKey(u.name) === toKey(name));
+}
+
 // ===== ログイン =====
 // 今のログインの状態を調べる。返す値:
-//   { status: 'signedOut' }               … ログインしていない
-//   { status: 'unverified', email }       … 確認のメールのリンクをまだ押していない
-//   { status: 'notMember', email }        … 利用者設定に登録されていない
-//   { status: 'ok', email, name, admin }  … 使える(ログインを使わないときは、いつもこれ。だれか分からないので空)
+//   { status: 'signedOut' }                   … ログインしていない
+//   { status: 'unverified', email }           … 確認のメールのリンクをまだ押していない
+//   { status: 'notMember', email }            … 利用者設定に登録されていない
+//   { status: 'ok', id, email, name, admin }  … 使える。ログインを使わないときは、いつもこれ
+//     (email は空。id・name・admin は、名前でログインした人のもので、していなければ空)
 export async function getSession() {
-  if (!USE_LOGIN) return { status: 'ok', email: '', name: '', admin: false };
+  if (!USE_LOGIN) {
+    return { status: 'ok', id: loginUser?.id ?? '', email: '', name: loginUser?.name ?? '', admin: loginUser?.admin ?? false };
+  }
+  const session = await readAuthSession();
+  setLoginUser(session.status === 'ok' ? session : null);
+  return session;
+}
+
+async function readAuthSession() {
   const { A, F, auth, db } = await connect();
   await auth.authStateReady();
   const user = auth.currentUser;
@@ -138,7 +193,7 @@ export async function getSession() {
   const snap = await withTimeout(F.getDoc(F.doc(db, USERS, email)));
   if (!snap.exists()) return { status: 'notMember', email };
   const data = snap.data();
-  return { status: 'ok', email, name: String(data.name ?? ''), admin: data.admin === true };
+  return { status: 'ok', id: email, email, name: String(data.name ?? ''), admin: data.admin === true };
 }
 
 export async function signIn(email, password) {
@@ -166,6 +221,7 @@ export async function sendPasswordReset(email) {
 export async function signOutServer() {
   const { A, auth } = await connect();
   await A.signOut(auth);
+  setLoginUser(null);
 }
 
 // ===== 利用者(利用者設定) =====

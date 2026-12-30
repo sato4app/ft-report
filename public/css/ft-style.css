@@ -111,8 +111,15 @@
   background: var(--ft-bright-hover);
 }
 
-/* 高さの低い画面(5 つのボタンの高さ 約 280px が、画面の上から 4 割に収まらない): 高さと間を詰める(約 236px) */
-@media (max-height: 711px) {
+/* 管理者としてログインしていないと使えないボタン(押すと、そのことを知らせる) */
+.ft-home-btn[aria-disabled="true"] {
+  color: #6b7280;
+  background: #e5e7eb;
+  cursor: default;
+}
+
+/* 高さの低い画面(6 つのボタンの高さ 約 336px が、画面の上から 4 割に収まらない): 高さと間を詰める(約 284px) */
+@media (max-height: 851px) {
   .ft-home-menu {
     gap: 0.25rem;
   }
@@ -125,7 +132,7 @@
 }
 
 /* 横向きなど、詰めても 4 割に収まらない画面: 上端から並べる */
-@media (max-height: 605px) {
+@media (max-height: 721px) {
   .ft-home-menu {
     top: 0.5rem;
     bottom: auto;
