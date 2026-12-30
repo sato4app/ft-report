@@ -1,5 +1,5 @@
 // ft-report の画面部品(モーダルの枠・操作を受け付けない表示・倒木報告と報告書と利用者の一覧)。
-// 倒木報告・報告書作成の始めの画面・利用者設定・設定・ログインで共通に使う。
+// 倒木報告・報告書作成の始めの画面・設定・ログインで共通に使う。
 // 画面はここで作って body に足す(index.html は書き換えない)。閉じるときに取り除く。
 import { blurActiveElement } from '../common/ui.js';
 import { showToast } from '../common/messages.js';

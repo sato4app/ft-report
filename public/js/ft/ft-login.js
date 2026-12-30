@@ -1,7 +1,7 @@
 // ログインの画面(仕様 docs/ft-funcspec-share.md の 5)。
 // - 起動時画面の「ログイン」(ログインした後は「ログイン済」)から、openLoginScreen() で開く(2026-12-30 利用者の指示)。
 //   ログインした後に開くと、別の利用者に変えることができる。
-// - 倒木報告・利用者設定を開くときと、報告書作成で倒木報告を使うときに、requireLogin() を呼ぶ。
+// - 倒木報告・設定を開くときと、報告書作成で倒木報告を使うときに、requireLogin() を呼ぶ。
 //   ログイン済みで利用者に登録されていれば、画面を出さずにそのまま進む。
 // メールアドレスでのログインを使わない間(ft-firebase-config.js の USE_LOGIN)は、利用者設定に登録された名前を入れるだけで
 // ログインする(openNameLogin。本人かどうかは確かめない)。requireLogin() は、ログインしていなくても画面を出さずに進む。
@@ -247,7 +247,7 @@ function openLogin(firstSession) {
 
     function renderNotMember() {
       body.innerHTML = `
-        <p class="modal-subtitle">${escapeHtml(session.email)} は、利用者として登録されていません。すでに使っている人に、「利用者設定」でこのメールアドレスを登録してもらってください。</p>
+        <p class="modal-subtitle">${escapeHtml(session.email)} は、利用者として登録されていません。すでに使っている人に、「設定」の「利用者設定」でこのメールアドレスを登録してもらってください。</p>
         <div class="button-group">
           <button type="button" class="btn btn-primary" data-ft-check>もう一度確かめる</button>
           <button type="button" class="btn btn-secondary" data-ft-other>別のメールアドレスを使う</button>

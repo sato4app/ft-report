@@ -9,7 +9,6 @@ import { showToast } from '../common/messages.js';
 import { openTreeReport } from './ft-tree-report.js';
 import { openReportStart } from './ft-report-start.js';
 import { openItemSettings } from './ft-item-settings.js';
-import { openAdminSettings } from './ft-admin-settings.js';
 import { openSettings } from './ft-settings.js';
 import { openLoginScreen } from './ft-login.js';
 import { getLoginUser, watchLoginUser, refreshLoginUser } from './ft-server.js';
@@ -17,14 +16,13 @@ import { getLoginUser, watchLoginUser, refreshLoginUser } from './ft-server.js';
 // 起動時画面に足す、倒木報告のボタン(上から順に並べる)。open は押したときに開く画面、
 // adminOnly は、管理者としてログインしているときだけ使えるもの(2026-12-30 利用者の指示)。
 // 2026-12-22 に「発見報告・処理報告・設定」から「倒木報告・報告書作成・項目設定・管理者設定」に変え、
-// 2026-12-25 に「管理者設定」を「利用者設定」に変えて「設定」を足し、2026-12-30 に「ログイン」を足した
-// (どれも利用者の指示。id は変えていない)
+// 2026-12-25 に「管理者設定」を「利用者設定」に変えて「設定」を足し、2026-12-30 に「ログイン」を足して、
+// 「利用者設定」を「設定」の画面の中に移した(どれも利用者の指示)
 const FT_HOME_BUTTONS = [
   { id: 'ftBtnTree', label: '倒木報告', open: openTreeReport },                          // docs/ft-funcspec-share.md の 2
   { id: 'ftBtnReport', label: '報告書作成', open: openReportStart, adminOnly: true },    // docs/ft-funcspec-share.md の 3
   { id: 'ftBtnItems', label: '項目設定', open: openItemSettings },                       // docs/ft-funcspec-items.md
-  { id: 'ftBtnAdmin', label: '利用者設定', open: openAdminSettings, adminOnly: true },   // docs/ft-funcspec-share.md の 4
-  { id: 'ftBtnSettings', label: '設定', open: openSettings, adminOnly: true },           // docs/ft-funcspec-share.md の 4.3
+  { id: 'ftBtnSettings', label: '設定', open: openSettings, adminOnly: true },           // docs/ft-funcspec-share.md の 4
   { id: 'ftBtnLogin', label: 'ログイン', open: openLoginScreen }                         // docs/ft-funcspec-share.md の 5
 ];
 
